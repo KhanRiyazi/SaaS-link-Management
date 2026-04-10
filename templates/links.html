@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="flex justify-between items-center mb-6">
+    <h1 class="text-2xl font-bold">My Links</h1>
+    <a href="/links/create" class="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700">Create New Link</a>
+</div>
+
+<div class="bg-white rounded-lg shadow overflow-hidden">
+    <table class="w-full">
+        <thead class="bg-gray-50">
+            <tr>
+                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Short URL</th>
+                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Original URL</th>
+                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Clicks</th>
+                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Status</th>
+                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Actions</th>
+            </tr>
+        </thead>
+        <tbody class="divide-y divide-gray-200">
+            {% for link in links %}
+            <tr>
+                <td class="px-6 py-4">
+                    <a href="/{{ link.slug }}" target="_blank" class="text-blue-600 hover:underline">
+                        {{ link.slug }}
+                    </a>
+                </td>
+                <td class="px-6 py-4 text-sm text-gray-500">{{ link.original_url[:50] }}...</td>
+                <td class="px-6 py-4">{{ link.clicks }}</td>
+                <td class="px-6 py-4">
+                    {% if link.is_active %}
+                    <span class="text-green-600">Active</span>
+                    {% else %}
+                    <span class="text-red-600">Inactive</span>
+                    {% endif %}
+                </td>
+                <td class="px-6 py-4 space-x-2">
+                    <a href="/links/{{ link.id }}/edit" class="text-blue-600 hover:underline">Edit</a>
+                    <button onclick="deleteLink('{{ link.id }}')" class="text-red-600 hover:underline">Delete</button>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<script>
+function deleteLink(linkId) {
+    if (confirm('Are you sure you want to delete this link?')) {
+        fetch(`/links/${linkId}/delete`, {
+            method: 'POST',
+        }).then(() => {
+            window.location.reload();
+        });
+    }
+}
+</script>
+{% endblock %}

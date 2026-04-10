@@ -1,0 +1,87 @@
+/* Custom styles */
+.btn-primary {
+    @apply bg-primary text-white hover:bg-primary-dark transition-colors;
+}
+
+.stat-card {
+    @apply bg-white rounded-lg shadow p-6 hover:shadow-lg transition-shadow;
+}
+
+.stat-card:hover {
+    transform: translateY(-2px);
+}
+
+/* Animations */
+@keyframes fadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(20px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.fade-in {
+    animation: fadeIn 0.5s ease-out;
+}
+
+/* Loading spinner */
+.spinner {
+    border: 3px solid #f3f3f3;
+    border-top: 3px solid #3B82F6;
+    border-radius: 50%;
+    width: 40px;
+    height: 40px;
+    animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+    0% {
+        transform: rotate(0deg);
+    }
+
+    100% {
+        transform: rotate(360deg);
+    }
+}
+
+/* Tooltips */
+.tooltip {
+    @apply relative inline-block;
+}
+
+.tooltip .tooltip-text {
+    @apply invisible bg-gray-800 text-white text-center rounded-md p-2 absolute z-10 bottom-full left-1/2 transform -translate-x-1/2 mb-2 whitespace-nowrap;
+}
+
+.tooltip:hover .tooltip-text {
+    @apply visible;
+}
+
+/* Responsive tables */
+@media (max-width: 768px) {
+    .responsive-table {
+        @apply block overflow-x-auto;
+    }
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+
+::-webkit-scrollbar-track {
+    @apply bg-gray-100;
+}
+
+::-webkit-scrollbar-thumb {
+    @apply bg-gray-400 rounded;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    @apply bg-gray-500;
+}
