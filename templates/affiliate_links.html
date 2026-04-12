@@ -1,44 +1,532 @@
 {% extends "base.html" %}
 
+{% block title %}Affiliate Links - Affiliate Link Manager{% endblock %}
+
 {% block content %}
-<div class="flex justify-between items-center mb-6">
-    <h1 class="text-2xl font-bold">Affiliate Links</h1>
-    <p class="text-gray-600">Track your affiliate marketing performance</p>
+<div x-data="affiliateManager()" x-init="initAffiliateManager()" class="space-y-6">
+    <!-- Header Section -->
+    <div class="flex flex-wrap items-center justify-between gap-4">
+        <div>
+            <h1 class="text-3xl font-bold text-gray-900">Affiliate Links</h1>
+            <p class="text-gray-600 mt-1">Track and optimize your affiliate marketing performance</p>
+        </div>
+        <div class="flex space-x-3">
+            <button @click="showAddModal = true" 
+                    class="inline-flex items-center bg-gradient-to-r from-blue-600 to-blue-700 text-white px-6 py-3 rounded-lg hover:from-blue-700 hover:to-blue-800 transition-all shadow-md hover:shadow-lg">
+                <i class="fas fa-plus mr-2"></i>
+                Add Affiliate Link
+            </button>
+            <button @click="exportReport" 
+                    class="inline-flex items-center bg-green-600 text-white px-6 py-3 rounded-lg hover:bg-green-700 transition-all shadow-md">
+                <i class="fas fa-download mr-2"></i>
+                Export Report
+            </button>
+        </div>
+    </div>
+
+    <!-- Stats Overview -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+        <div class="bg-white rounded-xl shadow-lg p-6 hover:shadow-xl transition-all">
+            <div class="flex items-center justify-between mb-4">
+                <div class="bg-blue-100 rounded-lg p-3">
+                    <i class="fas fa-chart-line text-2xl text-blue-600"></i>
+                </div>
+                <span class="text-green-600 text-sm font-semibold">
+                    <i class="fas fa-arrow-up"></i> +15%
+                </span>
+            </div>
+            <p class="text-gray-500 text-sm">Total Affiliate Links</p>
+            <p class="text-3xl font-bold text-gray-900" x-text="stats.total_links"></p>
+            <p class="text-xs text-gray-400 mt-2">Active campaigns</p>
+        </div>
+
+        <div class="bg-white rounded-xl shadow-lg p-6 hover:shadow-xl transition-all">
+            <div class="flex items-center justify-between mb-4">
+                <div class="bg-green-100 rounded-lg p-3">
+                    <i class="fas fa-dollar-sign text-2xl text-green-600"></i>
+                </div>
+                <span class="text-green-600 text-sm font-semibold">
+                    <i class="fas fa-arrow-up"></i> +23%
+                </span>
+            </div>
+            <p class="text-gray-500 text-sm">Total Earnings</p>
+            <p class="text-3xl font-bold text-gray-900">$<span x-text="stats.total_earnings.toFixed(2)"></span></p>
+            <p class="text-xs text-gray-400 mt-2">Lifetime revenue</p>
+        </div>
+
+        <div class="bg-white rounded-xl shadow-lg p-6 hover:shadow-xl transition-all">
+            <div class="flex items-center justify-between mb-4">
+                <div class="bg-purple-100 rounded-lg p-3">
+                    <i class="fas fa-shopping-cart text-2xl text-purple-600"></i>
+                </div>
+            </div>
+            <p class="text-gray-500 text-sm">Total Conversions</p>
+            <p class="text-3xl font-bold text-gray-900" x-text="stats.total_conversions"></p>
+            <p class="text-xs text-gray-400 mt-2">Successful sales</p>
+        </div>
+
+        <div class="bg-white rounded-xl shadow-lg p-6 hover:shadow-xl transition-all">
+            <div class="flex items-center justify-between mb-4">
+                <div class="bg-yellow-100 rounded-lg p-3">
+                    <i class="fas fa-chart-pie text-2xl text-yellow-600"></i>
+                </div>
+            </div>
+            <p class="text-gray-500 text-sm">Conversion Rate</p>
+            <p class="text-3xl font-bold text-gray-900" x-text="stats.conversion_rate + '%'"></p>
+            <p class="text-xs text-gray-400 mt-2">Avg. across all links</p>
+        </div>
+    </div>
+
+    <!-- Filters -->
+    <div class="bg-white rounded-xl shadow-lg p-4">
+        <div class="flex flex-wrap gap-4">
+            <div class="flex-1 min-w-[200px]">
+                <div class="relative">
+                    <i class="fas fa-search absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400"></i>
+                    <input type="text" 
+                           x-model="searchQuery"
+                           @input="filterLinks"
+                           placeholder="Search by link, network, or campaign..." 
+                           class="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+            </div>
+            <div class="relative">
+                <select x-model="networkFilter" @change="filterLinks"
+                        class="appearance-none px-4 py-2 pr-10 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white cursor-pointer">
+                    <option value="all">All Networks</option>
+                    <option value="Amazon">Amazon Associates</option>
+                    <option value="ShareASale">ShareASale</option>
+                    <option value="CJ Affiliate">CJ Affiliate</option>
+                    <option value="Rakuten">Rakuten</option>
+                    <option value="Other">Other</option>
+                </select>
+                <i class="fas fa-chevron-down absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400"></i>
+            </div>
+            <div class="relative">
+                <select x-model="sortBy" @change="sortLinks"
+                        class="appearance-none px-4 py-2 pr-10 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white cursor-pointer">
+                    <option value="earnings_desc">Highest Earnings</option>
+                    <option value="earnings_asc">Lowest Earnings</option>
+                    <option value="conversions_desc">Most Conversions</option>
+                    <option value="conversions_asc">Least Conversions</option>
+                    <option value="clicks_desc">Most Clicks</option>
+                    <option value="clicks_asc">Least Clicks</option>
+                </select>
+                <i class="fas fa-chevron-down absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400"></i>
+            </div>
+        </div>
+    </div>
+
+    <!-- Affiliate Links Grid -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
+        <template x-for="link in filteredLinks" :key="link.id">
+            <div class="bg-white rounded-xl shadow-lg overflow-hidden hover:shadow-xl transition-all transform hover:-translate-y-1 card-hover">
+                <!-- Header -->
+                <div class="bg-gradient-to-r from-gray-50 to-gray-100 px-4 py-3 border-b border-gray-200">
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center space-x-2">
+                            <div class="w-8 h-8 bg-blue-100 rounded-lg flex items-center justify-center">
+                                <i class="fas fa-link text-blue-600 text-sm"></i>
+                            </div>
+                            <h3 class="font-semibold text-gray-900 truncate" x-text="link.link_title || link.link_slug"></h3>
+                        </div>
+                        <span class="px-2 py-1 text-xs bg-green-100 text-green-700 rounded-full" x-text="link.affiliate_network"></span>
+                    </div>
+                </div>
+                
+                <!-- Body -->
+                <div class="p-4">
+                    <!-- Stats Row -->
+                    <div class="grid grid-cols-3 gap-3 mb-4">
+                        <div class="text-center">
+                            <p class="text-2xl font-bold text-blue-600" x-text="link.total_clicks"></p>
+                            <p class="text-xs text-gray-500">Clicks</p>
+                        </div>
+                        <div class="text-center">
+                            <p class="text-2xl font-bold text-green-600" x-text="link.total_conversions"></p>
+                            <p class="text-xs text-gray-500">Conversions</p>
+                        </div>
+                        <div class="text-center">
+                            <p class="text-2xl font-bold text-yellow-600">$<span x-text="link.total_earnings.toFixed(2)"></span></p>
+                            <p class="text-xs text-gray-500">Earnings</p>
+                        </div>
+                    </div>
+                    
+                    <!-- Commission Info -->
+                    <div class="bg-gray-50 rounded-lg p-3 mb-3">
+                        <div class="flex justify-between text-sm mb-1">
+                            <span class="text-gray-600">Commission Rate:</span>
+                            <span class="font-semibold text-gray-900" x-text="link.commission_rate ? link.commission_rate + '%' : 'N/A'"></span>
+                        </div>
+                        <div class="flex justify-between text-sm">
+                            <span class="text-gray-600">Referral Code:</span>
+                            <code class="text-xs text-blue-600" x-text="link.referral_code || 'None'"></code>
+                        </div>
+                    </div>
+                    
+                    <!-- Performance Metrics -->
+                    <div class="space-y-2 mb-3">
+                        <div>
+                            <div class="flex justify-between text-xs mb-1">
+                                <span class="text-gray-600">Conversion Rate</span>
+                                <span class="font-semibold" x-text="getConversionRate(link) + '%'"></span>
+                            </div>
+                            <div class="w-full bg-gray-200 rounded-full h-2">
+                                <div class="bg-green-600 rounded-full h-2" :style="`width: ${getConversionRate(link)}%`"></div>
+                            </div>
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs mb-1">
+                                <span class="text-gray-600">Earnings per Click (EPC)</span>
+                                <span class="font-semibold">$<span x-text="getEPC(link).toFixed(2)"></span></span>
+                            </div>
+                            <div class="w-full bg-gray-200 rounded-full h-2">
+                                <div class="bg-blue-600 rounded-full h-2" :style="`width: ${(getEPC(link) / maxEPC) * 100}%`"></div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Short URL -->
+                    <div class="bg-gray-50 rounded-lg p-2 mb-3">
+                        <div class="flex items-center justify-between">
+                            <code class="text-xs text-gray-600 truncate" x-text="`${window.location.origin}/${link.link_slug}`"></code>
+                            <button @click="copyToClipboard(`${window.location.origin}/${link.link_slug}`)" 
+                                    class="text-gray-400 hover:text-blue-600 transition-colors">
+                                <i class="fas fa-copy"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Footer -->
+                <div class="bg-gray-50 px-4 py-3 flex items-center justify-between">
+                    <div class="flex space-x-2">
+                        <button @click="editAffiliateLink(link)" class="text-blue-600 hover:text-blue-700 p-1">
+                            <i class="fas fa-edit"></i>
+                        </button>
+                        <button @click="deleteAffiliateLink(link.id)" class="text-red-600 hover:text-red-700 p-1">
+                            <i class="fas fa-trash"></i>
+                        </button>
+                        <a :href="`/analytics?link_id=${link.link_id}`" class="text-green-600 hover:text-green-700 p-1">
+                            <i class="fas fa-chart-line"></i>
+                        </a>
+                    </div>
+                    <div class="text-xs text-gray-500">
+                        <i class="fas fa-calendar-alt mr-1"></i>
+                        <span x-text="formatDate(link.created_at)"></span>
+                    </div>
+                </div>
+            </div>
+        </template>
+    </div>
+
+    <!-- Empty State -->
+    <div x-show="filteredLinks.length === 0" class="bg-white rounded-xl shadow-lg p-12 text-center">
+        <i class="fas fa-dollar-sign text-6xl text-gray-300 mb-4"></i>
+        <h3 class="text-xl font-semibold text-gray-900 mb-2">No Affiliate Links Found</h3>
+        <p class="text-gray-600 mb-4">
+            <span x-show="searchQuery || networkFilter !== 'all'">Try adjusting your search or filters</span>
+            <span x-show="!searchQuery && networkFilter === 'all'">Get started by adding your first affiliate link</span>
+        </p>
+        <button @click="showAddModal = true" class="inline-flex items-center bg-blue-600 text-white px-6 py-2 rounded-lg hover:bg-blue-700">
+            <i class="fas fa-plus mr-2"></i> Add Affiliate Link
+        </button>
+    </div>
+
+    <!-- Add/Edit Modal -->
+    <div x-show="showAddModal" x-cloak class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4" 
+         @click.away="showAddModal = false">
+        <div class="bg-white rounded-xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
+            <div class="bg-gradient-to-r from-blue-600 to-blue-700 px-6 py-4 flex justify-between items-center sticky top-0">
+                <h3 class="text-xl font-bold text-white" x-text="editingLink ? 'Edit Affiliate Link' : 'Add Affiliate Link'"></h3>
+                <button @click="showAddModal = false" class="text-white hover:text-gray-200">
+                    <i class="fas fa-times text-xl"></i>
+                </button>
+            </div>
+            
+            <div class="p-6">
+                <form @submit.prevent="saveAffiliateLink">
+                    <div class="mb-4">
+                        <label class="block text-gray-700 font-semibold mb-2">Select Link</label>
+                        <select x-model="formData.link_id" required
+                                class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <option value="">Select a link...</option>
+                            {% for link in links %}
+                            <option value="{{ link.id }}">{{ link.title or link.slug }} ({{ link.clicks }} clicks)</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    
+                    <div class="mb-4">
+                        <label class="block text-gray-700 font-semibold mb-2">Affiliate Network</label>
+                        <select x-model="formData.affiliate_network" required
+                                class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <option value="">Select network...</option>
+                            <option value="Amazon Associates">Amazon Associates</option>
+                            <option value="ShareASale">ShareASale</option>
+                            <option value="CJ Affiliate">CJ Affiliate</option>
+                            <option value="Rakuten">Rakuten</option>
+                            <option value="Impact">Impact</option>
+                            <option value="Awin">Awin</option>
+                            <option value="Other">Other</option>
+                        </select>
+                    </div>
+                    
+                    <div class="mb-4">
+                        <label class="block text-gray-700 font-semibold mb-2">Commission Rate (%)</label>
+                        <input type="number" step="0.01" x-model="formData.commission_rate"
+                               class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                    
+                    <div class="mb-4">
+                        <label class="block text-gray-700 font-semibold mb-2">Referral Code</label>
+                        <input type="text" x-model="formData.referral_code"
+                               placeholder="Your affiliate referral code"
+                               class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                    
+                    <div class="mb-4">
+                        <label class="block text-gray-700 font-semibold mb-2">Custom Parameters</label>
+                        <textarea x-model="formData.custom_parameters" rows="3"
+                                  placeholder='{"campaign": "summer2024", "source": "blog"}'
+                                  class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono text-sm"></textarea>
+                        <p class="text-xs text-gray-500 mt-1">JSON format for additional tracking parameters</p>
+                    </div>
+                    
+                    <div class="flex space-x-3 pt-4">
+                        <button type="button" @click="showAddModal = false"
+                                class="flex-1 px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors">
+                            Cancel
+                        </button>
+                        <button type="submit"
+                                class="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors">
+                            <i class="fas fa-save mr-2"></i>
+                            Save Affiliate Link
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
 </div>
 
-{% if affiliate_links %}
-<div class="bg-white rounded-lg shadow overflow-hidden">
-    <table class="w-full">
-        <thead class="bg-gray-50">
-            <tr>
-                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Link</th>
-                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Network</th>
-                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Commission</th>
-                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Earnings</th>
-                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Conversions</th>
-            </tr>
-        </thead>
-        <tbody class="divide-y divide-gray-200">
-            {% for aff_link in affiliate_links %}
-            <tr>
-                <td class="px-6 py-4">
-                    <a href="/{{ aff_link.link.slug }}" target="_blank" class="text-blue-600 hover:underline">
-                        {{ aff_link.link.title or aff_link.link.slug }}
-                    </a>
-                </td>
-                <td class="px-6 py-4">{{ aff_link.affiliate_network }}</td>
-                <td class="px-6 py-4">{{ aff_link.commission_rate or 'N/A' }}%</td>
-                <td class="px-6 py-4">${{ "%.2f"|format(aff_link.total_earnings) }}</td>
-                <td class="px-6 py-4">{{ aff_link.total_conversions }}</td>
-            </tr>
-            {% endfor %}
-        </tbody>
-    </table>
-</div>
-{% else %}
-<div class="bg-white rounded-lg shadow p-8 text-center">
-    <p class="text-gray-600">No affiliate links yet.</p>
-    <p class="text-sm text-gray-500 mt-2">Create a regular link first, then add affiliate tracking to it.</p>
-</div>
-{% endif %}
+<script>
+function affiliateManager() {
+    return {
+        affiliateLinks: [],
+        filteredLinks: [],
+        searchQuery: '',
+        networkFilter: 'all',
+        sortBy: 'earnings_desc',
+        showAddModal: false,
+        editingLink: null,
+        stats: {
+            total_links: 0,
+            total_earnings: 0,
+            total_conversions: 0,
+            conversion_rate: 0
+        },
+        formData: {
+            link_id: '',
+            affiliate_network: '',
+            commission_rate: '',
+            referral_code: '',
+            custom_parameters: ''
+        },
+        
+        get maxEPC() {
+            if (this.filteredLinks.length === 0) return 1;
+            return Math.max(...this.filteredLinks.map(l => this.getEPC(l)));
+        },
+        
+        initAffiliateManager() {
+            // Load affiliate links data
+            this.affiliateLinks = {{ affiliate_links|tojson }};
+            this.filterLinks();
+            this.updateStats();
+        },
+        
+        filterLinks() {
+            let filtered = [...this.affiliateLinks];
+            
+            if (this.searchQuery) {
+                const query = this.searchQuery.toLowerCase();
+                filtered = filtered.filter(link => 
+                    (link.link_title && link.link_title.toLowerCase().includes(query)) ||
+                    link.link_slug.toLowerCase().includes(query) ||
+                    link.affiliate_network.toLowerCase().includes(query)
+                );
+            }
+            
+            if (this.networkFilter !== 'all') {
+                filtered = filtered.filter(link => link.affiliate_network === this.networkFilter);
+            }
+            
+            this.filteredLinks = filtered;
+            this.sortLinks();
+            this.updateStats();
+        },
+        
+        sortLinks() {
+            switch(this.sortBy) {
+                case 'earnings_desc':
+                    this.filteredLinks.sort((a, b) => b.total_earnings - a.total_earnings);
+                    break;
+                case 'earnings_asc':
+                    this.filteredLinks.sort((a, b) => a.total_earnings - b.total_earnings);
+                    break;
+                case 'conversions_desc':
+                    this.filteredLinks.sort((a, b) => b.total_conversions - a.total_conversions);
+                    break;
+                case 'conversions_asc':
+                    this.filteredLinks.sort((a, b) => a.total_conversions - b.total_conversions);
+                    break;
+                case 'clicks_desc':
+                    this.filteredLinks.sort((a, b) => b.total_clicks - a.total_clicks);
+                    break;
+                case 'clicks_asc':
+                    this.filteredLinks.sort((a, b) => a.total_clicks - b.total_clicks);
+                    break;
+            }
+        },
+        
+        updateStats() {
+            this.stats.total_links = this.affiliateLinks.length;
+            this.stats.total_earnings = this.affiliateLinks.reduce((sum, link) => sum + link.total_earnings, 0);
+            this.stats.total_conversions = this.affiliateLinks.reduce((sum, link) => sum + link.total_conversions, 0);
+            
+            const totalClicks = this.affiliateLinks.reduce((sum, link) => sum + link.total_clicks, 0);
+            this.stats.conversion_rate = totalClicks > 0 
+                ? ((this.stats.total_conversions / totalClicks) * 100).toFixed(1) 
+                : 0;
+        },
+        
+        getConversionRate(link) {
+            if (link.total_clicks === 0) return 0;
+            return ((link.total_conversions / link.total_clicks) * 100).toFixed(1);
+        },
+        
+        getEPC(link) {
+            if (link.total_clicks === 0) return 0;
+            return link.total_earnings / link.total_clicks;
+        },
+        
+        async saveAffiliateLink() {
+            try {
+                const response = await fetch('/api/affiliate-links', {
+                    method: this.editingLink ? 'PUT' : 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify(this.formData)
+                });
+                
+                if (response.ok) {
+                    this.showAddModal = false;
+                    location.reload();
+                } else {
+                    alert('Failed to save affiliate link');
+                }
+            } catch (error) {
+                console.error('Error saving affiliate link:', error);
+                alert('An error occurred');
+            }
+        },
+        
+        editAffiliateLink(link) {
+            this.editingLink = link;
+            this.formData = {
+                link_id: link.link_id,
+                affiliate_network: link.affiliate_network,
+                commission_rate: link.commission_rate,
+                referral_code: link.referral_code,
+                custom_parameters: link.custom_parameters
+            };
+            this.showAddModal = true;
+        },
+        
+        async deleteAffiliateLink(id) {
+            if (confirm('Are you sure you want to delete this affiliate link?')) {
+                try {
+                    const response = await fetch(`/api/affiliate-links/${id}`, {
+                        method: 'DELETE'
+                    });
+                    
+                    if (response.ok) {
+                        location.reload();
+                    } else {
+                        alert('Failed to delete affiliate link');
+                    }
+                } catch (error) {
+                    console.error('Error deleting affiliate link:', error);
+                    alert('An error occurred');
+                }
+            }
+        },
+        
+        exportReport() {
+            const reportData = {
+                generated_at: new Date().toISOString(),
+                summary: this.stats,
+                affiliate_links: this.affiliateLinks.map(link => ({
+                    link: link.link_title || link.link_slug,
+                    network: link.affiliate_network,
+                    clicks: link.total_clicks,
+                    conversions: link.total_conversions,
+                    earnings: link.total_earnings,
+                    conversion_rate: this.getConversionRate(link),
+                    epc: this.getEPC(link)
+                }))
+            };
+            
+            const dataStr = JSON.stringify(reportData, null, 2);
+            const dataUri = 'data:application/json;charset=utf-8,'+ encodeURIComponent(dataStr);
+            const exportFileDefaultName = `affiliate_report_${new Date().toISOString().split('T')[0]}.json`;
+            
+            const linkElement = document.createElement('a');
+            linkElement.setAttribute('href', dataUri);
+            linkElement.setAttribute('download', exportFileDefaultName);
+            linkElement.click();
+        },
+        
+        copyToClipboard(text) {
+            navigator.clipboard.writeText(text);
+            alert('Copied to clipboard!');
+        },
+        
+        formatDate(dateString) {
+            const date = new Date(dateString);
+            return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+        }
+    }
+}
+</script>
+
+<style>
+[x-cloak] {
+    display: none;
+}
+
+.card-hover {
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Modal scrollbar styling */
+.overflow-y-auto::-webkit-scrollbar {
+    width: 8px;
+}
+
+.overflow-y-auto::-webkit-scrollbar-track {
+    background: #f1f1f1;
+}
+
+.overflow-y-auto::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 10px;
+}
+
+.overflow-y-auto::-webkit-scrollbar-thumb:hover {
+    background: #94a3b8;
+}
+</style>
 {% endblock %}

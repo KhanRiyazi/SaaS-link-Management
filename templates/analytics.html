@@ -3,16 +3,35 @@
 {% block title %}Analytics - Affiliate Link Manager{% endblock %}
 
 {% block content %}
-<div class="max-w-7xl mx-auto">
-    <h1 class="text-3xl font-bold text-gray-900 mb-8">Analytics</h1>
+<div x-data="analyticsDashboard()" x-init="initAnalytics()" class="space-y-6">
+    <!-- Header -->
+    <div class="flex flex-wrap items-center justify-between gap-4">
+        <div>
+            <h1 class="text-3xl font-bold text-gray-900">Analytics Dashboard</h1>
+            <p class="text-gray-600 mt-1">Track and analyze your link performance</p>
+        </div>
+        <div class="flex space-x-3">
+            <button @click="exportData" class="inline-flex items-center px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors">
+                <i class="fas fa-download mr-2"></i>
+                Export Report
+            </button>
+            <button @click="refreshData" class="inline-flex items-center px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors">
+                <i class="fas fa-sync-alt mr-2"></i>
+                Refresh
+            </button>
+        </div>
+    </div>
 
-    <!-- Filter Form -->
-    <div class="bg-white rounded-lg shadow-md p-6 mb-8">
-        <form method="get" class="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-                <label class="block text-sm font-medium text-gray-700 mb-2">Select Link</label>
-                <select name="link_id" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-blue-500 focus:border-blue-500">
-                    <option value="">Select a link...</option>
+    <!-- Filter Section -->
+    <div class="bg-white rounded-xl shadow-lg p-6">
+        <form method="get" class="flex flex-wrap gap-4">
+            <div class="flex-1 min-w-[200px]">
+                <label class="block text-sm font-semibold text-gray-700 mb-2">
+                    <i class="fas fa-link text-blue-600 mr-1"></i>
+                    Select Link
+                </label>
+                <select name="link_id" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    <option value="">Select a link to analyze...</option>
                     {% for link in links %}
                     <option value="{{ link.id }}" {% if selected_link and selected_link.id == link.id %}selected{% endif %}>
                         {{ link.title or link.slug }} ({{ link.clicks }} clicks)
@@ -20,16 +39,23 @@
                     {% endfor %}
                 </select>
             </div>
-            <div>
-                <label class="block text-sm font-medium text-gray-700 mb-2">Time Period</label>
-                <select name="days" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-blue-500 focus:border-blue-500">
+
+            <div class="flex-1 min-w-[150px]">
+                <label class="block text-sm font-semibold text-gray-700 mb-2">
+                    <i class="fas fa-calendar-alt text-blue-600 mr-1"></i>
+                    Time Period
+                </label>
+                <select name="days" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
                     <option value="7" {% if days == 7 %}selected{% endif %}>Last 7 days</option>
                     <option value="30" {% if days == 30 %}selected{% endif %}>Last 30 days</option>
                     <option value="90" {% if days == 90 %}selected{% endif %}>Last 90 days</option>
+                    <option value="365" {% if days == 365 %}selected{% endif %}>Last year</option>
                 </select>
             </div>
-            <div class="md:col-span-2">
-                <button type="submit" class="bg-blue-600 text-white px-6 py-2 rounded-md hover:bg-blue-700 transition-colors">
+
+            <div class="flex items-end">
+                <button type="submit" class="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors">
+                    <i class="fas fa-chart-line mr-2"></i>
                     View Analytics
                 </button>
             </div>
@@ -37,106 +63,132 @@
     </div>
 
     {% if selected_link and analytics %}
-    <!-- Stats Overview -->
-    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-        <div class="bg-white rounded-lg shadow-md p-6">
-            <div class="flex items-center justify-between">
-                <div>
-                    <p class="text-gray-500 text-sm">Total Clicks</p>
-                    <p class="text-2xl font-bold">{{ analytics.total_clicks }}</p>
-                </div>
-                <div class="bg-blue-100 rounded-full p-3">
-                    <svg class="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 15l-2 5L9 9l11 4-5 2zm0 0l5 5M7.188 2.239l.777 2.897M5.136 7.965l-2.898-.777M13.95 4.05l-2.122 2.122m-5.657 5.656l-2.12 2.122"></path>
-                    </svg>
+    <!-- Link Info Banner -->
+    <div class="bg-gradient-to-r from-blue-600 to-indigo-700 rounded-xl shadow-lg p-6 text-white">
+        <div class="flex flex-wrap items-center justify-between gap-4">
+            <div>
+                <h2 class="text-2xl font-bold mb-1">{{ selected_link.title or selected_link.slug }}</h2>
+                <div class="flex items-center space-x-4 text-sm text-blue-100">
+                    <span><i class="fas fa-link mr-1"></i> /{{ selected_link.slug }}</span>
+                    <span><i class="fas fa-chart-line mr-1"></i> Total clicks: {{ selected_link.clicks }}</span>
                 </div>
             </div>
+            <div class="flex space-x-2">
+                <button onclick="copyToClipboard('{{ request.url.hostname }}/{{ selected_link.slug }}')" 
+                        class="px-4 py-2 bg-white/20 rounded-lg hover:bg-white/30 transition-colors">
+                    <i class="fas fa-copy mr-2"></i> Copy URL
+                </button>
+                <a href="/{{ selected_link.slug }}" target="_blank" 
+                   class="px-4 py-2 bg-white/20 rounded-lg hover:bg-white/30 transition-colors">
+                    <i class="fas fa-external-link-alt mr-2"></i> Visit Link
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- Key Metrics Cards -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+        <div class="bg-white rounded-xl shadow-lg p-6 hover:shadow-xl transition-all">
+            <div class="flex items-center justify-between mb-4">
+                <div class="bg-blue-100 rounded-lg p-3">
+                    <i class="fas fa-chart-line text-2xl text-blue-600"></i>
+                </div>
+            </div>
+            <p class="text-gray-500 text-sm">Total Clicks</p>
+            <p class="text-3xl font-bold text-gray-900">{{ analytics.total_clicks }}</p>
+            <p class="text-xs text-gray-400 mt-2">In selected period</p>
         </div>
 
-        <div class="bg-white rounded-lg shadow-md p-6">
-            <div class="flex items-center justify-between">
-                <div>
-                    <p class="text-gray-500 text-sm">Unique Clicks</p>
-                    <p class="text-2xl font-bold">{{ analytics.unique_clicks }}</p>
-                </div>
-                <div class="bg-green-100 rounded-full p-3">
-                    <svg class="w-6 h-6 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 8v8m-4-5v5m-4-2v2m-2 4h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
-                    </svg>
+        <div class="bg-white rounded-xl shadow-lg p-6 hover:shadow-xl transition-all">
+            <div class="flex items-center justify-between mb-4">
+                <div class="bg-green-100 rounded-lg p-3">
+                    <i class="fas fa-users text-2xl text-green-600"></i>
                 </div>
             </div>
+            <p class="text-gray-500 text-sm">Unique Visitors</p>
+            <p class="text-3xl font-bold text-gray-900">{{ analytics.unique_clicks }}</p>
+            <p class="text-xs text-gray-400 mt-2">
+                {% if analytics.total_clicks > 0 %}
+                    {{ "%.1f"|format(analytics.unique_clicks / analytics.total_clicks * 100) }}% of total clicks
+                {% else %}
+                    0% of total clicks
+                {% endif %}
+            </p>
         </div>
 
-        <div class="bg-white rounded-lg shadow-md p-6">
-            <div class="flex items-center justify-between">
-                <div>
-                    <p class="text-gray-500 text-sm">Conversion Rate</p>
-                    <p class="text-2xl font-bold">{{ analytics.conversion_rate|default(0) }}%</p>
-                </div>
-                <div class="bg-purple-100 rounded-full p-3">
-                    <svg class="w-6 h-6 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path>
-                    </svg>
+        <div class="bg-white rounded-xl shadow-lg p-6 hover:shadow-xl transition-all">
+            <div class="flex items-center justify-between mb-4">
+                <div class="bg-purple-100 rounded-lg p-3">
+                    <i class="fas fa-chart-pie text-2xl text-purple-600"></i>
                 </div>
             </div>
+            <p class="text-gray-500 text-sm">Conversion Rate</p>
+            <p class="text-3xl font-bold text-gray-900">0%</p>
+            <p class="text-xs text-gray-400 mt-2">0 conversions</p>
         </div>
 
-        {% if analytics.total_earnings is defined %}
-        <div class="bg-white rounded-lg shadow-md p-6">
-            <div class="flex items-center justify-between">
-                <div>
-                    <p class="text-gray-500 text-sm">Total Earnings</p>
-                    <p class="text-2xl font-bold">${{ "%.2f"|format(analytics.total_earnings|default(0)) }}</p>
-                </div>
-                <div class="bg-yellow-100 rounded-full p-3">
-                    <svg class="w-6 h-6 text-yellow-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
-                    </svg>
+        <div class="bg-white rounded-xl shadow-lg p-6 hover:shadow-xl transition-all">
+            <div class="flex items-center justify-between mb-4">
+                <div class="bg-yellow-100 rounded-lg p-3">
+                    <i class="fas fa-dollar-sign text-2xl text-yellow-600"></i>
                 </div>
             </div>
+            <p class="text-gray-500 text-sm">Total Earnings</p>
+            <p class="text-3xl font-bold text-gray-900">$0.00</p>
+            <p class="text-xs text-gray-400 mt-2">Avg. $0.00 per click</p>
         </div>
-        {% endif %}
     </div>
 
     <!-- Charts Row -->
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <!-- Clicks Over Time -->
-        <div class="bg-white rounded-lg shadow-md p-6">
-            <h3 class="text-lg font-semibold mb-4">Clicks Over Time</h3>
-            <canvas id="clicksChart" height="250"></canvas>
+        <div class="bg-white rounded-xl shadow-lg p-6">
+            <h3 class="text-lg font-semibold text-gray-900 mb-4">
+                <i class="fas fa-chart-line text-blue-600 mr-2"></i>
+                Clicks Over Time
+            </h3>
+            <div class="relative" style="height: 300px;">
+                <canvas id="clicksChart"></canvas>
+            </div>
         </div>
 
-        <!-- Device Breakdown -->
-        <div class="bg-white rounded-lg shadow-md p-6">
-            <h3 class="text-lg font-semibold mb-4">Device Breakdown</h3>
-            <canvas id="deviceChart" height="250"></canvas>
+        <!-- Device Distribution -->
+        <div class="bg-white rounded-xl shadow-lg p-6">
+            <h3 class="text-lg font-semibold text-gray-900 mb-4">
+                <i class="fas fa-mobile-alt text-purple-600 mr-2"></i>
+                Device Distribution
+            </h3>
+            <div class="relative" style="height: 300px;">
+                <canvas id="deviceChart"></canvas>
+            </div>
         </div>
     </div>
 
     <!-- Top Referrers -->
-    <div class="bg-white rounded-lg shadow-md p-6 mb-8">
-        <h3 class="text-lg font-semibold mb-4">Top Referrers</h3>
+    <div class="bg-white rounded-xl shadow-lg p-6">
+        <h3 class="text-lg font-semibold text-gray-900 mb-4">
+            <i class="fas fa-link text-blue-600 mr-2"></i>
+            Top Referrers
+        </h3>
         <div class="overflow-x-auto">
-            <table class="min-w-full">
-                <thead>
-                    <tr class="border-b">
-                        <th class="text-left py-3 px-4">Referrer</th>
-                        <th class="text-right py-3 px-4">Clicks</th>
-                        <th class="text-right py-3 px-4">Percentage</th>
+            <table class="w-full">
+                <thead class="bg-gray-50">
+                    <tr>
+                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Referrer</th>
+                        <th class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase">Clicks</th>
+                        <th class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase">Percentage</th>
                     </tr>
                 </thead>
-                <tbody>
+                <tbody class="divide-y divide-gray-200">
                     {% for referrer in analytics.top_referrers %}
-                    <tr class="border-b hover:bg-gray-50">
-                        <td class="py-3 px-4 text-gray-700">{{ referrer.referrer|truncate(60) }}</td>
-                        <td class="py-3 px-4 text-right">{{ referrer.count }}</td>
-                        <td class="py-3 px-4 text-right">
-                            {{ "%.1f"|format((referrer.count / analytics.total_clicks * 100) if analytics.total_clicks > 0 else 0) }}%
-                        </td>
+                    <tr class="hover:bg-gray-50">
+                        <td class="px-4 py-3 text-sm text-gray-700">{{ referrer.referrer|truncate(50) }}</td>
+                        <td class="px-4 py-3 text-sm text-right font-semibold">{{ referrer.count }}</td>
+                        <td class="px-4 py-3 text-sm text-right">{{ referrer.percentage }}%</td>
                     </tr>
                     {% else %}
                     <tr>
-                        <td colspan="3" class="text-center py-8 text-gray-500">No referrer data available</td>
+                        <td colspan="3" class="px-4 py-8 text-center text-gray-500">No referrer data available</td>
                     </tr>
                     {% endfor %}
                 </tbody>
@@ -144,30 +196,43 @@
         </div>
     </div>
 
-    <!-- Recent Clicks Table -->
-    <div class="bg-white rounded-lg shadow-md p-6">
-        <h3 class="text-lg font-semibold mb-4">Recent Clicks</h3>
+    <!-- Recent Clicks -->
+    <div class="bg-white rounded-xl shadow-lg overflow-hidden">
+        <div class="px-6 py-4 border-b border-gray-200">
+            <h3 class="text-lg font-semibold text-gray-900">
+                <i class="fas fa-history text-blue-600 mr-2"></i>
+                Recent Clicks
+            </h3>
+        </div>
         <div class="overflow-x-auto">
-            <table class="min-w-full">
-                <thead>
-                    <tr class="border-b">
-                        <th class="text-left py-3 px-4">IP Address</th>
-                        <th class="text-left py-3 px-4">Device</th>
-                        <th class="text-left py-3 px-4">Browser</th>
-                        <th class="text-left py-3 px-4">Time</th>
+            <table class="w-full">
+                <thead class="bg-gray-50">
+                    <tr>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">IP Address</th>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Device</th>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Browser</th>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Referrer</th>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Time</th>
                     </tr>
                 </thead>
-                <tbody>
-                    {% for click in analytics.recent_clicks|default([]) %}
-                    <tr class="border-b hover:bg-gray-50">
-                        <td class="py-3 px-4">{{ click.ip_address }}</td>
-                        <td class="py-3 px-4">{{ click.device_type|title }}</td>
-                        <td class="py-3 px-4">{{ click.browser }}</td>
-                        <td class="py-3 px-4">{{ click.clicked_at.strftime('%Y-%m-%d %H:%M') }}</td>
+                <tbody class="divide-y divide-gray-200">
+                    {% for click in analytics.recent_clicks %}
+                    <tr class="hover:bg-gray-50">
+                        <td class="px-6 py-4 text-sm text-gray-600">{{ click.ip_address }}</td>
+                        <td class="px-6 py-4 text-sm text-gray-600">{{ click.device_type|title }}</td>
+                        <td class="px-6 py-4 text-sm text-gray-600">{{ click.browser or 'Unknown' }}</td>
+                        <td class="px-6 py-4 text-sm text-gray-600">{{ click.referrer|truncate(40) or 'Direct' }}</td>
+                        <td class="px-6 py-4 text-sm text-gray-600">
+                            {% if click.clicked_at %}
+                                {{ click.clicked_at[:19].replace('T', ' ') }}
+                            {% else %}
+                                Unknown
+                            {% endif %}
+                        </td>
                     </tr>
                     {% else %}
                     <tr>
-                        <td colspan="4" class="text-center py-8 text-gray-500">No clicks recorded yet</td>
+                        <td colspan="5" class="px-6 py-12 text-center text-gray-500">No clicks recorded in this period</td>
                     </tr>
                     {% endfor %}
                 </tbody>
@@ -177,99 +242,139 @@
 
     {% elif selected_link and not analytics %}
     <!-- No Data State -->
-    <div class="bg-white rounded-lg shadow-md p-12 text-center">
-        <svg class="w-16 h-16 text-gray-400 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path>
-        </svg>
+    <div class="bg-white rounded-xl shadow-lg p-12 text-center">
+        <i class="fas fa-chart-line text-6xl text-gray-300 mb-4"></i>
         <h3 class="text-xl font-semibold text-gray-900 mb-2">No Data Available</h3>
-        <p class="text-gray-600">This link hasn't received any clicks yet.</p>
-        <p class="text-gray-500 text-sm mt-2">Share your link to start seeing analytics: <br>
-            <code class="bg-gray-100 px-2 py-1 rounded">http://localhost:8000/{{ selected_link.slug }}</code>
-        </p>
+        <p class="text-gray-600">This link hasn't received any clicks in the selected period.</p>
+        <p class="text-gray-500 text-sm mt-2">Try selecting a different date range or share your link to start seeing analytics.</p>
+        <div class="mt-4">
+            <code class="bg-gray-100 px-3 py-2 rounded text-sm">{{ request.url.hostname }}/{{ selected_link.slug }}</code>
+            <button onclick="copyToClipboard('{{ request.url.hostname }}/{{ selected_link.slug }}')" 
+                    class="ml-2 px-3 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">
+                <i class="fas fa-copy"></i> Copy URL
+            </button>
+        </div>
     </div>
 
-    {% elif not selected_link %}
+    {% else %}
     <!-- No Link Selected -->
-    <div class="bg-white rounded-lg shadow-md p-12 text-center">
-        <svg class="w-16 h-16 text-gray-400 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.102m3.172-3.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.102"></path>
-        </svg>
+    <div class="bg-white rounded-xl shadow-lg p-12 text-center">
+        <i class="fas fa-chart-line text-6xl text-gray-300 mb-4"></i>
         <h3 class="text-xl font-semibold text-gray-900 mb-2">Select a Link to View Analytics</h3>
         <p class="text-gray-600">Choose a link from the dropdown above to see detailed analytics and statistics.</p>
     </div>
     {% endif %}
 </div>
-{% endblock %}
 
-{% block scripts %}
-{% if selected_link and analytics and analytics.clicks_by_day %}
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script>
-    // Clicks Over Time Chart
-    const ctx = document.getElementById('clicksChart').getContext('2d');
-    const clickData = {{ analytics.clicks_by_day|tojson }};
-    
-    new Chart(ctx, {
-        type: 'line',
-        data: {
-            labels: clickData.map(d => d.date),
-            datasets: [{
-                label: 'Clicks',
-                data: clickData.map(d => d.clicks),
-                borderColor: '#3B82F6',
-                backgroundColor: 'rgba(59, 130, 246, 0.1)',
-                tension: 0.4,
-                fill: true
-            }]
+function analyticsDashboard() {
+    return {
+        initAnalytics() {
+            // Only initialize charts if we have analytics data
+            {% if selected_link and analytics and analytics.clicks_by_day and analytics.clicks_by_day|length > 0 %}
+            this.initCharts();
+            {% endif %}
         },
-        options: {
-            responsive: true,
-            maintainAspectRatio: true,
-            plugins: {
-                legend: {
-                    position: 'top',
-                },
-                tooltip: {
-                    mode: 'index',
-                    intersect: false
-                }
-            },
-            scales: {
-                y: {
-                    beginAtZero: true,
-                    ticks: {
-                        stepSize: 1
+        
+        initCharts() {
+            // Clicks chart
+            const clicksCtx = document.getElementById('clicksChart')?.getContext('2d');
+            if (clicksCtx) {
+                {% if analytics.clicks_by_day %}
+                const clickData = {{ analytics.clicks_by_day|tojson }};
+                new Chart(clicksCtx, {
+                    type: 'line',
+                    data: {
+                        labels: clickData.map(d => d.date),
+                        datasets: [{
+                            label: 'Clicks',
+                            data: clickData.map(d => d.clicks),
+                            borderColor: '#3b82f6',
+                            backgroundColor: 'rgba(59, 130, 246, 0.1)',
+                            tension: 0.4,
+                            fill: true
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } }
                     }
-                }
+                });
+                {% endif %}
             }
-        }
-    });
-
-    // Device Breakdown Chart
-    const deviceCtx = document.getElementById('deviceChart').getContext('2d');
-    const deviceData = {{ analytics.devices|tojson }};
-    
-    new Chart(deviceCtx, {
-        type: 'doughnut',
-        data: {
-            labels: ['Desktop', 'Mobile', 'Tablet'],
-            datasets: [{
-                data: [deviceData.desktop, deviceData.mobile, deviceData.tablet],
-                backgroundColor: ['#3B82F6', '#10B981', '#F59E0B'],
-                borderWidth: 2,
-                borderColor: '#ffffff'
-            }]
+            
+            // Device chart
+            const deviceCtx = document.getElementById('deviceChart')?.getContext('2d');
+            if (deviceCtx) {
+                {% if analytics.devices %}
+                const deviceData = {{ analytics.devices|tojson }};
+                new Chart(deviceCtx, {
+                    type: 'doughnut',
+                    data: {
+                        labels: ['Desktop', 'Mobile', 'Tablet'],
+                        datasets: [{
+                            data: [deviceData.desktop, deviceData.mobile, deviceData.tablet],
+                            backgroundColor: ['#3b82f6', '#10b981', '#f59e0b'],
+                            borderWidth: 0
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: { position: 'bottom' }
+                        }
+                    }
+                });
+                {% endif %}
+            }
         },
-        options: {
-            responsive: true,
-            maintainAspectRatio: true,
-            plugins: {
-                legend: {
-                    position: 'bottom',
-                }
-            }
+        
+        exportData() {
+            {% if selected_link and analytics %}
+            const data = {
+                link: {{ (selected_link.title or selected_link.slug)|tojson }},
+                period: 'Last {{ days }} days',
+                total_clicks: {{ analytics.total_clicks }},
+                unique_clicks: {{ analytics.unique_clicks }},
+                top_referrers: {{ analytics.top_referrers|tojson }},
+                devices: {{ analytics.devices|tojson }},
+                exported_at: new Date().toISOString()
+            };
+            
+            const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `analytics_{{ selected_link.slug }}_{{ days }}days.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            {% endif %}
+        },
+        
+        refreshData() {
+            location.reload();
         }
-    });
+    }
+}
+
+// Copy to clipboard function
+function copyToClipboard(text) {
+    navigator.clipboard.writeText(text);
+    alert('Copied to clipboard!');
+}
+
+// Initialize Alpine component
+document.addEventListener('alpine:init', () => {
+    Alpine.data('analyticsDashboard', analyticsDashboard);
+});
 </script>
-{% endif %}
+
+<style>
+[x-cloak] { display: none; }
+.overflow-x-auto { -webkit-overflow-scrolling: touch; }
+canvas { max-width: 100%; height: auto; }
+</style>
 {% endblock %}

@@ -1,45 +1,477 @@
 {% extends "base.html" %}
 
+{% block title %}Create New Link - Affiliate Link Manager{% endblock %}
+
 {% block content %}
-<div class="max-w-2xl mx-auto bg-white rounded-lg shadow p-8">
-    <h1 class="text-2xl font-bold mb-6">Create New Link</h1>
-    
-    {% if error %}
-    <div class="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded mb-4">
-        {{ error }}
+<div class="max-w-4xl mx-auto px-4 py-8">
+    <!-- Breadcrumb Navigation -->
+    <nav class="flex items-center space-x-2 text-sm text-gray-500 mb-6">
+        <a href="/dashboard" class="hover:text-blue-600 transition-colors">
+            <i class="fas fa-tachometer-alt"></i> Dashboard
+        </a>
+        <i class="fas fa-chevron-right text-xs"></i>
+        <a href="/links" class="hover:text-blue-600 transition-colors">Links</a>
+        <i class="fas fa-chevron-right text-xs"></i>
+        <span class="text-gray-900 font-semibold">Create New Link</span>
+    </nav>
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+        <!-- Create Link Form -->
+        <div class="bg-white rounded-xl shadow-lg overflow-hidden">
+            <div class="bg-gradient-to-r from-blue-600 to-blue-700 px-6 py-4">
+                <h1 class="text-2xl font-bold text-white">Create New Link</h1>
+                <p class="text-blue-100 text-sm mt-1">Create a shortened link for your affiliate campaigns</p>
+            </div>
+            
+            <div class="p-6">
+                {% if error %}
+                <div class="mb-6 bg-red-50 border-l-4 border-red-500 rounded-lg p-4 animate-slide-up">
+                    <div class="flex items-center">
+                        <i class="fas fa-exclamation-circle text-red-500 mr-3"></i>
+                        <p class="text-red-700">{{ error }}</p>
+                    </div>
+                </div>
+                {% endif %}
+
+                <form method="post" id="createLinkForm" x-data="linkCreator()" x-init="initCreator()">
+                    <!-- Original URL -->
+                    <div class="mb-6">
+                        <label class="block text-gray-700 font-semibold mb-2">
+                            <i class="fas fa-globe text-blue-600 mr-2"></i>
+                            Original URL <span class="text-red-500">*</span>
+                        </label>
+                        <div class="relative">
+                            <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                                <i class="fas fa-link text-gray-400"></i>
+                            </div>
+                            <input type="url" 
+                                   name="original_url" 
+                                   id="original_url"
+                                   x-model="originalUrl"
+                                   @input="validateUrl"
+                                   required 
+                                   placeholder="https://example.com/your-affiliate-link"
+                                   class="w-full pl-10 pr-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all">
+                        </div>
+                        <div class="mt-2 flex items-center space-x-2">
+                            <div x-show="urlValid === null" class="text-xs text-gray-500">
+                                <i class="fas fa-info-circle"></i> Enter the full URL including https://
+                            </div>
+                            <div x-show="urlValid === true" class="text-xs text-green-600">
+                                <i class="fas fa-check-circle"></i> Valid URL format
+                            </div>
+                            <div x-show="urlValid === false" class="text-xs text-red-600">
+                                <i class="fas fa-exclamation-circle"></i> Please enter a valid URL
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Custom Slug -->
+                    <div class="mb-6">
+                        <label class="block text-gray-700 font-semibold mb-2">
+                            <i class="fas fa-tag text-blue-600 mr-2"></i>
+                            Custom Slug
+                            <span class="text-sm font-normal text-gray-500">(Optional)</span>
+                        </label>
+                        <div class="relative">
+                            <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                                <span class="text-gray-400">{{ request.url.hostname }}/</span>
+                            </div>
+                            <input type="text" 
+                                   name="slug" 
+                                   id="slug"
+                                   x-model="slug"
+                                   @input="validateSlug"
+                                   pattern="[a-zA-Z0-9_-]+"
+                                   placeholder="my-custom-slug"
+                                   class="w-full pl-32 pr-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all">
+                        </div>
+                        <div class="mt-2 space-y-1">
+                            <div x-show="slug && slug.length > 0 && slugValid === null" class="text-xs text-gray-500">
+                                <i class="fas fa-info-circle"></i> Use letters, numbers, hyphens, and underscores only
+                            </div>
+                            <div x-show="slugValid === true" class="text-xs text-green-600">
+                                <i class="fas fa-check-circle"></i> Slug is available!
+                            </div>
+                            <div x-show="slugValid === false" class="text-xs text-red-600">
+                                <i class="fas fa-exclamation-circle"></i> Slug is already taken. Please choose another
+                            </div>
+                            <div x-show="!slug" class="text-xs text-gray-500">
+                                <i class="fas fa-magic"></i> Leave empty for auto-generated slug
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Title -->
+                    <div class="mb-6">
+                        <label class="block text-gray-700 font-semibold mb-2">
+                            <i class="fas fa-heading text-blue-600 mr-2"></i>
+                            Title
+                            <span class="text-sm font-normal text-gray-500">(Optional)</span>
+                        </label>
+                        <input type="text" 
+                               name="title" 
+                               id="title"
+                               x-model="title"
+                               @input="updatePreview"
+                               placeholder="Enter a descriptive title"
+                               maxlength="100"
+                               class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all">
+                        <div class="flex justify-between mt-1">
+                            <p class="text-xs text-gray-500">Recommended for better sharing and SEO</p>
+                            <span class="text-xs text-gray-400" x-text="title.length + '/100'"></span>
+                        </div>
+                    </div>
+
+                    <!-- Description -->
+                    <div class="mb-6">
+                        <label class="block text-gray-700 font-semibold mb-2">
+                            <i class="fas fa-align-left text-blue-600 mr-2"></i>
+                            Description
+                            <span class="text-sm font-normal text-gray-500">(Optional)</span>
+                        </label>
+                        <textarea name="description" 
+                                  id="description"
+                                  x-model="description"
+                                  @input="updatePreview"
+                                  rows="4" 
+                                  placeholder="Describe what this link is about... This will appear in social media previews"
+                                  maxlength="500"
+                                  class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all resize-none"></textarea>
+                        <div class="flex justify-between mt-1">
+                            <p class="text-xs text-gray-500">A brief description for SEO and social sharing</p>
+                            <span class="text-xs text-gray-400" x-text="description.length + '/500'"></span>
+                        </div>
+                    </div>
+
+                    <!-- Advanced Settings (Collapsible) -->
+                    <div x-data="{ advancedOpen: false }" class="mb-6">
+                        <button type="button" @click="advancedOpen = !advancedOpen" 
+                                class="w-full flex items-center justify-between px-4 py-3 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors">
+                            <span class="font-semibold text-gray-700">
+                                <i class="fas fa-cog text-blue-600 mr-2"></i>
+                                Advanced Settings
+                            </span>
+                            <i class="fas fa-chevron-down transition-transform" :class="{'rotate-180': advancedOpen}"></i>
+                        </button>
+                        
+                        <div x-show="advancedOpen" x-collapse class="mt-4 space-y-4">
+                            <!-- Expiration Date -->
+                            <div>
+                                <label class="block text-gray-700 text-sm font-semibold mb-2">
+                                    <i class="fas fa-calendar-alt text-blue-600 mr-2"></i>
+                                    Expiration Date
+                                </label>
+                                <input type="datetime-local" 
+                                       name="expires_at" 
+                                       id="expires_at"
+                                       class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                <p class="text-xs text-gray-500 mt-1">Leave empty for no expiration</p>
+                            </div>
+
+                            <!-- Password Protection -->
+                            <div>
+                                <label class="block text-gray-700 text-sm font-semibold mb-2">
+                                    <i class="fas fa-lock text-blue-600 mr-2"></i>
+                                    Password Protection
+                                </label>
+                                <input type="password" 
+                                       name="password" 
+                                       id="password"
+                                       placeholder="Enter password to protect this link"
+                                       class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                <p class="text-xs text-gray-500 mt-1">Users will need this password to access the link</p>
+                            </div>
+
+                            <!-- Tags -->
+                            <div>
+                                <label class="block text-gray-700 text-sm font-semibold mb-2">
+                                    <i class="fas fa-tags text-blue-600 mr-2"></i>
+                                    Tags
+                                </label>
+                                <input type="text" 
+                                       name="tags" 
+                                       id="tags"
+                                       placeholder="Enter tags separated by commas"
+                                       class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                <p class="text-xs text-gray-500 mt-1">Organize your links with tags (e.g., social, email, blog)</p>
+                            </div>
+
+                            <!-- UTM Parameters -->
+                            <div>
+                                <label class="block text-gray-700 text-sm font-semibold mb-2">
+                                    <i class="fas fa-chart-simple text-blue-600 mr-2"></i>
+                                    UTM Parameters
+                                </label>
+                                <div class="space-y-2">
+                                    <input type="text" 
+                                           name="utm_source" 
+                                           placeholder="utm_source"
+                                           class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                    <input type="text" 
+                                           name="utm_medium" 
+                                           placeholder="utm_medium"
+                                           class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                    <input type="text" 
+                                           name="utm_campaign" 
+                                           placeholder="utm_campaign"
+                                           class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                </div>
+                                <p class="text-xs text-gray-500 mt-1">Add tracking parameters for better campaign analysis</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Form Actions -->
+                    <div class="flex items-center space-x-4 pt-4 border-t border-gray-200">
+                        <a href="/links" 
+                           class="flex-1 text-center px-6 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors">
+                            Cancel
+                        </a>
+                        <button type="submit" 
+                                :disabled="!isFormValid"
+                                class="flex-1 px-6 py-2 bg-gradient-to-r from-blue-600 to-blue-700 text-white rounded-lg hover:from-blue-700 hover:to-blue-800 transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-md hover:shadow-lg">
+                            <i class="fas fa-plus mr-2"></i>
+                            Create Link
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Live Preview Section -->
+        <div class="space-y-6">
+            <div class="bg-white rounded-xl shadow-lg overflow-hidden sticky top-24">
+                <div class="bg-gradient-to-r from-gray-700 to-gray-800 px-6 py-4">
+                    <h3 class="text-lg font-semibold text-white">
+                        <i class="fas fa-eye mr-2"></i>
+                        Live Preview
+                    </h3>
+                    <p class="text-gray-300 text-sm mt-1">See how your link will appear</p>
+                </div>
+                
+                <div class="p-6">
+                    <!-- Card Preview -->
+                    <div class="border border-gray-200 rounded-lg overflow-hidden mb-6">
+                        <div class="bg-gray-50 px-4 py-3 border-b border-gray-200">
+                            <div class="flex items-center space-x-2">
+                                <div class="w-8 h-8 bg-blue-100 rounded-lg flex items-center justify-center">
+                                    <i class="fas fa-link text-blue-600 text-sm"></i>
+                                </div>
+                                <span class="font-medium text-gray-900">Link Preview</span>
+                            </div>
+                        </div>
+                        <div class="p-4">
+                            <div class="flex items-start space-x-3">
+                                <div class="flex-shrink-0">
+                                    <div class="w-12 h-12 bg-gradient-to-br from-blue-500 to-blue-600 rounded-lg flex items-center justify-center">
+                                        <i class="fas fa-link text-white text-xl"></i>
+                                    </div>
+                                </div>
+                                <div class="flex-1 min-w-0">
+                                    <p class="text-sm font-medium text-gray-900 truncate" x-text="previewTitle || 'Your Link Title'"></p>
+                                    <p class="text-sm text-blue-600 truncate" x-text="previewUrl"></p>
+                                    <p class="text-sm text-gray-500 mt-1 line-clamp-2" x-text="previewDescription || 'No description provided'"></p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Social Media Previews -->
+                    <div class="space-y-4">
+                        <h4 class="font-semibold text-gray-700 flex items-center">
+                            <i class="fab fa-facebook text-blue-600 mr-2"></i>
+                            Social Media Preview
+                        </h4>
+                        
+                        <!-- Facebook/Twitter Card Preview -->
+                        <div class="border border-gray-200 rounded-lg overflow-hidden">
+                            <div class="bg-gray-100 h-32 flex items-center justify-center">
+                                <i class="fas fa-image text-4xl text-gray-400"></i>
+                            </div>
+                            <div class="p-3">
+                                <div class="text-xs text-gray-500 mb-1">affiliatelink.com</div>
+                                <div class="font-semibold text-gray-900 text-sm mb-1" x-text="previewTitle || 'Your Link Title'"></div>
+                                <div class="text-xs text-gray-500 line-clamp-2" x-text="previewDescription || 'No description provided'"></div>
+                            </div>
+                        </div>
+
+                        <!-- Short URL Display -->
+                        <div class="bg-gray-50 rounded-lg p-4">
+                            <p class="text-sm font-semibold text-gray-700 mb-2">Your short URL will look like:</p>
+                            <div class="flex items-center justify-between bg-white rounded-lg p-2 border border-gray-200">
+                                <code class="text-sm text-blue-600 truncate" x-text="previewUrl"></code>
+                                <button @click="copyPreviewUrl" 
+                                        class="text-gray-400 hover:text-blue-600 transition-colors ml-2">
+                                    <i class="fas fa-copy"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Tips -->
+                        <div class="bg-blue-50 rounded-lg p-4">
+                            <div class="flex items-start space-x-2">
+                                <i class="fas fa-lightbulb text-blue-600 mt-0.5"></i>
+                                <div>
+                                    <p class="text-sm font-semibold text-blue-900">Pro Tip</p>
+                                    <p class="text-xs text-blue-800">
+                                        Use a descriptive title and description to improve click-through rates on social media. 
+                                        Custom slugs make your links more memorable and trustworthy.
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
     </div>
-    {% endif %}
-    
-    <form method="post">
-        <div class="mb-4">
-            <label class="block text-gray-700 text-sm font-bold mb-2">Original URL *</label>
-            <input type="url" name="original_url" required value="{{ original_url or '' }}" 
-                   class="w-full px-3 py-2 border rounded-lg focus:outline-none focus:border-blue-500">
-            <p class="text-sm text-gray-500 mt-1">Example: https://example.com/product</p>
-        </div>
-        
-        <div class="mb-4">
-            <label class="block text-gray-700 text-sm font-bold mb-2">Custom Slug (Optional)</label>
-            <input type="text" name="slug" value="{{ slug or '' }}" pattern="[a-zA-Z0-9_-]+"
-                   class="w-full px-3 py-2 border rounded-lg focus:outline-none focus:border-blue-500">
-            <p class="text-sm text-gray-500 mt-1">Leave empty for auto-generated slug</p>
-        </div>
-        
-        <div class="mb-4">
-            <label class="block text-gray-700 text-sm font-bold mb-2">Title (Optional)</label>
-            <input type="text" name="title" value="{{ title or '' }}"
-                   class="w-full px-3 py-2 border rounded-lg focus:outline-none focus:border-blue-500">
-        </div>
-        
-        <div class="mb-6">
-            <label class="block text-gray-700 text-sm font-bold mb-2">Description (Optional)</label>
-            <textarea name="description" rows="3"
-                      class="w-full px-3 py-2 border rounded-lg focus:outline-none focus:border-blue-500"></textarea>
-        </div>
-        
-        <button type="submit" class="w-full bg-blue-600 text-white py-2 rounded-lg hover:bg-blue-700">
-            Create Link
-        </button>
-    </form>
 </div>
+
+<script>
+function linkCreator() {
+    return {
+        originalUrl: '{{ original_url or '' }}',
+        slug: '{{ slug or '' }}',
+        title: '{{ title or '' }}',
+        description: '',
+        urlValid: null,
+        slugValid: null,
+        previewTitle: '{{ title or '' }}',
+        previewDescription: '',
+        
+        get previewUrl() {
+            const slug = this.slug || '[your-slug]';
+            return `${window.location.origin}/${slug}`;
+        },
+        
+        get isFormValid() {
+            return this.originalUrl && this.urlValid === true && (this.slugValid === true || !this.slug);
+        },
+        
+        initCreator() {
+            this.updatePreview();
+            if (this.originalUrl) this.validateUrl();
+            if (this.slug) this.validateSlug();
+        },
+        
+        validateUrl() {
+            const urlPattern = /^(https?:\/\/)?([\da-z\.-]+)\.([a-z\.]{2,6})([\/\w \.-]*)*\/?$/;
+            this.urlValid = urlPattern.test(this.originalUrl);
+            this.updatePreview();
+        },
+        
+        async validateSlug() {
+            if (!this.slug) {
+                this.slugValid = null;
+                return;
+            }
+            
+            const slugRegex = /^[a-zA-Z0-9_-]+$/;
+            if (!slugRegex.test(this.slug)) {
+                this.slugValid = false;
+                return;
+            }
+            
+            try {
+                const response = await fetch(`/api/check-slug?slug=${this.slug}`);
+                const data = await response.json();
+                this.slugValid = !data.exists;
+            } catch (error) {
+                console.error('Error checking slug:', error);
+                this.slugValid = null;
+            }
+            this.updatePreview();
+        },
+        
+        updatePreview() {
+            this.previewTitle = this.title || (this.slug ? `Link: ${this.slug}` : 'Your Link Title');
+            this.previewDescription = this.description || 'Click to visit this link';
+        },
+        
+        copyPreviewUrl() {
+            const url = this.previewUrl;
+            if (url && url !== `${window.location.origin}/[your-slug]`) {
+                navigator.clipboard.writeText(url);
+                this.showNotification('URL copied to clipboard!', 'success');
+            }
+        },
+        
+        showNotification(message, type) {
+            // Simple alert for now - can be replaced with toast notification
+            alert(message);
+        }
+    }
+}
+
+// Alpine.js collapse plugin
+document.addEventListener('alpine:init', () => {
+    Alpine.directive('collapse', (el, { expression }, { evaluate, effect }) => {
+        let collapse = evaluate(expression);
+        el._x_doShow = () => {
+            if (el.style.height !== 'auto') {
+                let height = el.scrollHeight;
+                el.style.height = height + 'px';
+                setTimeout(() => {
+                    el.style.height = 'auto';
+                }, 300);
+            }
+        };
+        el._x_doHide = () => {
+            let height = el.scrollHeight;
+            el.style.height = height + 'px';
+            setTimeout(() => {
+                el.style.height = '0px';
+            }, 10);
+        };
+        effect(() => {
+            collapse ? el._x_doShow() : el._x_doHide();
+        });
+    });
+});
+</script>
+
+<style>
+[x-cloak] {
+    display: none;
+}
+
+.rotate-180 {
+    transform: rotate(180deg);
+}
+
+.line-clamp-2 {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.transition-all {
+    transition-property: all;
+    transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+    transition-duration: 300ms;
+}
+
+/* Custom focus styles */
+input:focus, textarea:focus, select:focus {
+    outline: none;
+}
+
+/* Smooth animations */
+@keyframes slideUp {
+    from {
+        transform: translateY(10px);
+        opacity: 0;
+    }
+    to {
+        transform: translateY(0);
+        opacity: 1;
+    }
+}
+
+.animate-slide-up {
+    animation: slideUp 0.3s ease-out;
+}
+</style>
 {% endblock %}

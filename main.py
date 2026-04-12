@@ -1,4 +1,7 @@
-# main.py
+# main.py - Affiliate Link Management API
+# A comprehensive web application for managing and tracking affiliate marketing links
+
+# ==================== IMPORTS ====================
 from fastapi import FastAPI, HTTPException, Depends, Query, status, Request, UploadFile, File, Form
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from fastapi.responses import RedirectResponse, JSONResponse, HTMLResponse
@@ -19,14 +22,14 @@ import uvicorn
 import os
 from pathlib import Path
 
-# Initialize FastAPI
+# ==================== INITIALIZE FASTAPI ====================
 app = FastAPI(
     title="Affiliate Link Management API",
     description="API for managing links and affiliate marketing links with tracking",
     version="1.0.0"
 )
 
-# Create necessary directories
+# ==================== DIRECTORY SETUP ====================
 STATIC_DIR = Path("static")
 TEMPLATES_DIR = Path("templates")
 UPLOAD_DIR = Path("uploads")
@@ -35,29 +38,28 @@ STATIC_DIR.mkdir(exist_ok=True)
 TEMPLATES_DIR.mkdir(exist_ok=True)
 UPLOAD_DIR.mkdir(exist_ok=True)
 
-# Create subdirectories
 (STATIC_DIR / "css").mkdir(exist_ok=True)
 (STATIC_DIR / "js").mkdir(exist_ok=True)
 (STATIC_DIR / "images").mkdir(exist_ok=True)
 
-# Mount static files
+# ==================== STATIC FILE MOUNTING ====================
 app.mount("/static", StaticFiles(directory="static"), name="static")
 app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
 
-# Templates
+# ==================== TEMPLATE SETUP ====================
 templates = Jinja2Templates(directory="templates")
 
-# Security
+# ==================== SECURITY SETUP ====================
 security = HTTPBearer()
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
-# Database setup
+# ==================== DATABASE SETUP ====================
 DATABASE_URL = "sqlite:///./links.db"
 engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
 
-# Simple in-memory cache (since Redis might not be available)
+# ==================== CACHE SETUP ====================
 class SimpleCache:
     def __init__(self):
         self.cache = {}
@@ -74,8 +76,7 @@ class SimpleCache:
 
 redis_client = SimpleCache()
 
-# ==================== MODELS ====================
-
+# ==================== DATABASE MODELS ====================
 class User(Base):
     __tablename__ = "users"
     
@@ -126,6 +127,7 @@ class AffiliateLink(Base):
     total_earnings = Column(Float, default=0.0)
     total_clicks = Column(Integer, default=0)
     total_conversions = Column(Integer, default=0)
+    created_at = Column(DateTime, default=datetime.utcnow)
     
     link = relationship("Link", back_populates="affiliate_links")
     conversions = relationship("Conversion", back_populates="affiliate_link", cascade="all, delete-orphan")
@@ -169,7 +171,6 @@ class Conversion(Base):
 Base.metadata.create_all(bind=engine)
 
 # ==================== PYDANTIC SCHEMAS ====================
-
 class UserCreate(BaseModel):
     email: str
     full_name: Optional[str] = None
@@ -182,8 +183,61 @@ class LinkCreate(BaseModel):
     description: Optional[str] = None
     expires_at: Optional[datetime] = None
 
-# ==================== DEPENDENCIES ====================
+# ==================== HELPER FUNCTIONS ====================
+def serialize_link(link: Link) -> Dict[str, Any]:
+    """Convert SQLAlchemy Link object to JSON serializable dictionary"""
+    return {
+        'id': link.id,
+        'slug': link.slug,
+        'original_url': link.original_url,
+        'title': link.title,
+        'description': link.description,
+        'thumbnail': link.thumbnail,
+        'is_active': link.is_active,
+        'is_featured': link.is_featured,
+        'clicks': link.clicks,
+        'user_id': link.user_id,
+        'created_at': link.created_at.isoformat() if link.created_at else None,
+        'updated_at': link.updated_at.isoformat() if link.updated_at else None,
+        'expires_at': link.expires_at.isoformat() if link.expires_at else None,
+    }
 
+def serialize_affiliate_link(aff_link: AffiliateLink) -> Dict[str, Any]:
+    """Convert SQLAlchemy AffiliateLink object to JSON serializable dictionary"""
+    return {
+        'id': aff_link.id,
+        'link_id': aff_link.link_id,
+        'link_slug': aff_link.link.slug if aff_link.link else None,
+        'link_title': aff_link.link.title if aff_link.link else None,
+        'affiliate_network': aff_link.affiliate_network,
+        'commission_rate': aff_link.commission_rate,
+        'referral_code': aff_link.referral_code,
+        'custom_parameters': aff_link.custom_parameters,
+        'total_earnings': float(aff_link.total_earnings),
+        'total_clicks': aff_link.total_clicks,
+        'total_conversions': aff_link.total_conversions,
+        'created_at': aff_link.created_at.isoformat() if aff_link.created_at else None,
+    }
+
+def serialize_click(click: Click) -> Dict[str, Any]:
+    """Convert SQLAlchemy Click object to JSON serializable dictionary"""
+    return {
+        'id': click.id,
+        'link_id': click.link_id,
+        'ip_address': click.ip_address,
+        'user_agent': click.user_agent,
+        'referrer': click.referrer,
+        'country': click.country,
+        'city': click.city,
+        'device_type': click.device_type,
+        'browser': click.browser,
+        'os': click.os,
+        'clicked_at': click.clicked_at.isoformat() if click.clicked_at else None,
+        'converted': click.converted,
+        'conversion_amount': float(click.conversion_amount),
+    }
+
+# ==================== DEPENDENCIES ====================
 def get_db():
     db = SessionLocal()
     try:
@@ -197,8 +251,6 @@ async def get_current_user_from_cookie(request: Request, db: Session = Depends(g
         return None
     user = db.query(User).filter(User.api_key == api_key, User.is_active == True).first()
     return user
-
-# ==================== HELPER FUNCTIONS ====================
 
 def generate_unique_slug(db: Session, desired_slug: Optional[str] = None) -> str:
     if desired_slug:
@@ -217,11 +269,13 @@ def generate_unique_slug(db: Session, desired_slug: Optional[str] = None) -> str
 async def home(request: Request, db: Session = Depends(get_db)):
     current_user = await get_current_user_from_cookie(request, db)
     
-    # Get recent links for public display
     recent_links = db.query(Link).filter(
         Link.is_active == True,
         Link.is_featured == True
     ).order_by(desc(Link.created_at)).limit(6).all()
+    
+    # Serialize recent links for template
+    recent_links_serialized = [serialize_link(link) for link in recent_links]
     
     stats = {
         "total_links": db.query(Link).count(),
@@ -233,7 +287,7 @@ async def home(request: Request, db: Session = Depends(get_db)):
     return templates.TemplateResponse("index.html", {
         "request": request,
         "user": current_user,
-        "recent_links": recent_links,
+        "recent_links": recent_links_serialized,
         "stats": stats
     })
 
@@ -307,17 +361,14 @@ async def dashboard(
     if not current_user:
         return RedirectResponse(url="/login", status_code=303)
     
-    # Get user's links
     links = db.query(Link).filter(Link.user_id == current_user.id).all()
     link_ids = [link.id for link in links]
     
     start_date = datetime.utcnow() - timedelta(days=days)
     
-    # Aggregate statistics
     total_links = len(links)
     total_clicks = db.query(Click).filter(Click.link_id.in_(link_ids)).count()
     
-    # Get conversions
     conversions = db.query(Conversion).join(AffiliateLink).filter(
         AffiliateLink.link_id.in_(link_ids),
         Conversion.converted_at >= start_date
@@ -325,7 +376,6 @@ async def dashboard(
     total_conversions = len(conversions)
     total_earnings = sum(c.amount for c in conversions)
     
-    # Click growth data
     click_growth = []
     for i in range(min(days, 30)):
         date = start_date + timedelta(days=i)
@@ -335,11 +385,11 @@ async def dashboard(
         ).count()
         click_growth.append({"date": date.strftime("%Y-%m-%d"), "clicks": count})
     
-    # Top performing links
     top_links = db.query(Link).filter(Link.user_id == current_user.id).order_by(desc(Link.clicks)).limit(5).all()
+    top_links_serialized = [serialize_link(link) for link in top_links]
     
-    # Recent clicks
-    recent_clicks_data = db.query(Click).filter(Click.link_id.in_(link_ids)).order_by(desc(Click.clicked_at)).limit(10).all()
+    recent_clicks = db.query(Click).filter(Click.link_id.in_(link_ids)).order_by(desc(Click.clicked_at)).limit(10).all()
+    recent_clicks_serialized = [serialize_click(click) for click in recent_clicks]
     
     return templates.TemplateResponse("dashboard.html", {
         "request": request,
@@ -352,8 +402,8 @@ async def dashboard(
             "conversion_rate": round((total_conversions / total_clicks * 100) if total_clicks > 0 else 0, 2)
         },
         "click_growth": click_growth,
-        "top_links": top_links,
-        "recent_clicks": recent_clicks_data,
+        "top_links": top_links_serialized,
+        "recent_clicks": recent_clicks_serialized,
         "days": min(days, 30)
     })
 
@@ -379,10 +429,13 @@ async def links_page(
     total = query.count()
     links = query.order_by(desc(Link.created_at)).offset(offset).limit(per_page).all()
     
+    # Serialize links for JSON
+    links_serialized = [serialize_link(link) for link in links]
+    
     return templates.TemplateResponse("links.html", {
         "request": request,
         "user": current_user,
-        "links": links,
+        "links": links_serialized,
         "page": page,
         "total_pages": (total + per_page - 1) // per_page,
         "search": search
@@ -411,11 +464,9 @@ async def create_link(
     if not current_user:
         return RedirectResponse(url="/login", status_code=303)
     
-    # Validate URL
     if not original_url.startswith(('http://', 'https://')):
         original_url = 'https://' + original_url
     
-    # Generate unique slug
     if not slug:
         slug = generate_unique_slug(db)
     else:
@@ -441,7 +492,6 @@ async def create_link(
     db.add(link)
     db.commit()
     
-    # Cache the link
     redis_client.setex(f"link:{slug}", 3600, original_url)
     
     return RedirectResponse(url="/links", status_code=303)
@@ -485,11 +535,9 @@ async def update_link(
     if not link:
         return RedirectResponse(url="/links", status_code=303)
     
-    # Validate URL
     if not original_url.startswith(('http://', 'https://')):
         original_url = 'https://' + original_url
     
-    # Check if slug is changed and available
     if slug and slug != link.slug:
         existing = db.query(Link).filter(Link.slug == slug).first()
         if existing:
@@ -511,7 +559,6 @@ async def update_link(
     
     db.commit()
     
-    # Update cache
     redis_client.setex(f"link:{link.slug}", 3600, link.original_url)
     
     return RedirectResponse(url="/links", status_code=303)
@@ -545,11 +592,17 @@ async def affiliate_links_page(
         return RedirectResponse(url="/login", status_code=303)
     
     affiliate_links = db.query(AffiliateLink).join(Link).filter(Link.user_id == current_user.id).all()
+    affiliate_links_serialized = [serialize_affiliate_link(aff_link) for aff_link in affiliate_links]
+    
+    # Get all user's links for the dropdown
+    user_links = db.query(Link).filter(Link.user_id == current_user.id).all()
+    user_links_serialized = [serialize_link(link) for link in user_links]
     
     return templates.TemplateResponse("affiliate_links.html", {
         "request": request,
         "user": current_user,
-        "affiliate_links": affiliate_links
+        "affiliate_links": affiliate_links_serialized,
+        "links": user_links_serialized
     })
 
 @app.get("/analytics", response_class=HTMLResponse)
@@ -564,9 +617,11 @@ async def analytics_page(
         return RedirectResponse(url="/login", status_code=303)
     
     links = db.query(Link).filter(Link.user_id == current_user.id).all()
+    links_serialized = [serialize_link(link) for link in links]
     
     selected_link = None
     analytics_data = None
+    
     if link_id:
         selected_link = db.query(Link).filter(Link.id == link_id, Link.user_id == current_user.id).first()
         if selected_link:
@@ -574,20 +629,17 @@ async def analytics_page(
             
             clicks = db.query(Click).filter(Click.link_id == link_id, Click.clicked_at >= start_date).all()
             
-            # Clicks by day
             from collections import defaultdict
             clicks_by_day = defaultdict(int)
             for click in clicks:
                 day = click.clicked_at.strftime("%Y-%m-%d")
                 clicks_by_day[day] += 1
             
-            # Top referrers
             referrers = defaultdict(int)
             for click in clicks:
                 if click.referrer:
                     referrers[click.referrer] += 1
             
-            # Device breakdown
             devices = {"mobile": 0, "desktop": 0, "tablet": 0}
             for click in clicks:
                 if click.device_type:
@@ -597,14 +649,16 @@ async def analytics_page(
                 "total_clicks": len(clicks),
                 "unique_clicks": len(set(c.ip_address for c in clicks)),
                 "clicks_by_day": [{"date": date, "clicks": count} for date, count in sorted(clicks_by_day.items())],
-                "top_referrers": [{"referrer": ref, "count": count} for ref, count in sorted(referrers.items(), key=lambda x: x[1], reverse=True)[:10]],
-                "devices": devices
+                "top_referrers": [{"referrer": ref, "count": count, "percentage": round((count / len(clicks) * 100), 1) if clicks else 0} 
+                                 for ref, count in sorted(referrers.items(), key=lambda x: x[1], reverse=True)[:10]],
+                "devices": devices,
+                "recent_clicks": [serialize_click(click) for click in clicks[:20]]
             }
     
     return templates.TemplateResponse("analytics.html", {
         "request": request,
         "user": current_user,
-        "links": links,
+        "links": links_serialized,
         "selected_link": selected_link,
         "analytics": analytics_data,
         "days": days
@@ -618,7 +672,6 @@ async def redirect_to_link(
     request: Request,
     db: Session = Depends(get_db)
 ):
-    # Try to get from cache
     cached_url = redis_client.get(f"link:{slug}")
     
     if cached_url:
@@ -630,26 +683,22 @@ async def redirect_to_link(
             return templates.TemplateResponse("404.html", {"request": request}, status_code=404)
         original_url = link.original_url
         
-        # Check if link has expired
         if link.expires_at and link.expires_at < datetime.utcnow():
             return templates.TemplateResponse("expired.html", {"request": request, "link": link}, status_code=410)
         
         if not link.is_active:
             return templates.TemplateResponse("inactive.html", {"request": request, "link": link}, status_code=403)
     
-    # Track click
     client_ip = request.client.host
     user_agent = request.headers.get("user-agent", "")
     referrer = request.headers.get("referer", "")
     
-    # Detect device type
     device_type = "desktop"
     if "mobile" in user_agent.lower():
         device_type = "mobile"
     elif "tablet" in user_agent.lower():
         device_type = "tablet"
     
-    # Simple browser detection
     browser = "Other"
     if "Chrome" in user_agent:
         browser = "Chrome"
@@ -671,7 +720,6 @@ async def redirect_to_link(
     
     db.add(click)
     
-    # Increment click count
     if link:
         link.clicks += 1
         db.add(link)
@@ -691,8 +739,37 @@ async def health_check():
         "version": "1.0.0"
     }
     
+    # ... (all your existing imports and code up to Base.metadata.create_all)
 
+# Create tables
+Base.metadata.create_all(bind=engine)
+
+# ==================== DATABASE MIGRATION HELPER ====================
+from sqlalchemy import inspect, text
+
+def ensure_columns_exist():
+    """Ensure all required columns exist in the database (for schema evolution)"""
+    inspector = inspect(engine)
     
+    # Check and fix affiliate_links table
+    if 'affiliate_links' in inspector.get_table_names():
+        columns = [col['name'] for col in inspector.get_columns('affiliate_links')]
+        
+        # Add created_at if missing
+        if 'created_at' not in columns:
+            print("🔧 Adding created_at column to affiliate_links table...")
+            with engine.connect() as conn:
+                conn.execute(text("ALTER TABLE affiliate_links ADD COLUMN created_at DATETIME DEFAULT CURRENT_TIMESTAMP"))
+                conn.commit()
+            print("✅ created_at column added successfully!")
+
+# Run migration check
+ensure_columns_exist()
+
+# ... (rest of your code remains the same)
+
+# ==================== FAVICON ====================
+
 @app.get("/favicon.ico")
 async def favicon():
     from fastapi.responses import Response

@@ -1,58 +1,555 @@
 {% extends "base.html" %}
 
-{% block content %}
-<div class="flex justify-between items-center mb-6">
-    <h1 class="text-2xl font-bold">My Links</h1>
-    <a href="/links/create" class="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700">Create New Link</a>
-</div>
+{% block title %}My Links - Affiliate Link Manager{% endblock %}
 
-<div class="bg-white rounded-lg shadow overflow-hidden">
-    <table class="w-full">
-        <thead class="bg-gray-50">
-            <tr>
-                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Short URL</th>
-                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Original URL</th>
-                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Clicks</th>
-                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Status</th>
-                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Actions</th>
-            </tr>
-        </thead>
-        <tbody class="divide-y divide-gray-200">
-            {% for link in links %}
-            <tr>
-                <td class="px-6 py-4">
-                    <a href="/{{ link.slug }}" target="_blank" class="text-blue-600 hover:underline">
-                        {{ link.slug }}
-                    </a>
-                </td>
-                <td class="px-6 py-4 text-sm text-gray-500">{{ link.original_url[:50] }}...</td>
-                <td class="px-6 py-4">{{ link.clicks }}</td>
-                <td class="px-6 py-4">
-                    {% if link.is_active %}
-                    <span class="text-green-600">Active</span>
-                    {% else %}
-                    <span class="text-red-600">Inactive</span>
-                    {% endif %}
-                </td>
-                <td class="px-6 py-4 space-x-2">
-                    <a href="/links/{{ link.id }}/edit" class="text-blue-600 hover:underline">Edit</a>
-                    <button onclick="deleteLink('{{ link.id }}')" class="text-red-600 hover:underline">Delete</button>
-                </td>
-            </tr>
-            {% endfor %}
-        </tbody>
-    </table>
+{% block content %}
+<div x-data="linksManager()" x-init="initLinks()" class="space-y-6">
+    <!-- Header Section -->
+    <div class="flex flex-wrap items-center justify-between gap-4">
+        <div>
+            <h1 class="text-3xl font-bold text-gray-900">My Links</h1>
+            <p class="text-gray-600 mt-1">Manage and track all your shortened links</p>
+        </div>
+        <a href="/links/create" 
+           class="inline-flex items-center bg-gradient-to-r from-blue-600 to-blue-700 text-white px-6 py-3 rounded-lg hover:from-blue-700 hover:to-blue-800 transition-all shadow-md hover:shadow-lg transform hover:-translate-y-0.5">
+            <i class="fas fa-plus mr-2"></i>
+            Create New Link
+        </a>
+    </div>
+
+    <!-- Search and Filter Bar -->
+    <div class="bg-white rounded-xl shadow-lg p-4">
+        <div class="flex flex-wrap gap-4">
+            <!-- Search Input -->
+            <div class="flex-1 min-w-[200px]">
+                <div class="relative">
+                    <i class="fas fa-search absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400"></i>
+                    <input type="text" 
+                           x-model="searchQuery"
+                           @input="filterLinks"
+                           placeholder="Search by title, URL, or slug..." 
+                           class="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                </div>
+            </div>
+            
+            <!-- Filter Dropdown -->
+            <div class="relative">
+                <select x-model="statusFilter" @change="filterLinks"
+                        class="appearance-none px-4 py-2 pr-10 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white cursor-pointer">
+                    <option value="all">All Links</option>
+                    <option value="active">Active Only</option>
+                    <option value="inactive">Inactive Only</option>
+                </select>
+                <i class="fas fa-chevron-down absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 pointer-events-none"></i>
+            </div>
+            
+            <!-- Sort Options -->
+            <div class="relative">
+                <select x-model="sortBy" @change="sortLinks"
+                        class="appearance-none px-4 py-2 pr-10 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white cursor-pointer">
+                    <option value="newest">Newest First</option>
+                    <option value="oldest">Oldest First</option>
+                    <option value="most_clicks">Most Clicks</option>
+                    <option value="least_clicks">Least Clicks</option>
+                    <option value="title_asc">Title A-Z</option>
+                    <option value="title_desc">Title Z-A</option>
+                </select>
+                <i class="fas fa-chevron-down absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 pointer-events-none"></i>
+            </div>
+            
+            <!-- Stats Badge -->
+            <div class="flex items-center space-x-2 px-4 py-2 bg-gray-100 rounded-lg">
+                <i class="fas fa-chart-line text-blue-600"></i>
+                <span class="text-sm font-semibold text-gray-700">
+                    <span x-text="filteredLinks.length"></span> / <span x-text="links.length"></span> links
+                </span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Links Grid/Table View Toggle -->
+    <div class="flex justify-end">
+        <div class="bg-white rounded-lg shadow p-1 inline-flex">
+            <button @click="viewMode = 'grid'" 
+                    :class="{'bg-blue-600 text-white': viewMode === 'grid', 'text-gray-600': viewMode !== 'grid'}"
+                    class="px-4 py-2 rounded-lg transition-all">
+                <i class="fas fa-th-large"></i>
+            </button>
+            <button @click="viewMode = 'table'" 
+                    :class="{'bg-blue-600 text-white': viewMode === 'table', 'text-gray-600': viewMode !== 'table'}"
+                    class="px-4 py-2 rounded-lg transition-all">
+                <i class="fas fa-table"></i>
+            </button>
+        </div>
+    </div>
+
+    <!-- Loading State -->
+    <div x-show="loading" class="text-center py-12">
+        <div class="loading-spinner mx-auto"></div>
+        <p class="text-gray-500 mt-4">Loading your links...</p>
+    </div>
+
+    <!-- Grid View -->
+    <div x-show="!loading && viewMode === 'grid'" x-cloak>
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            <template x-for="link in paginatedLinks" :key="link.id">
+                <div class="bg-white rounded-xl shadow-lg overflow-hidden hover:shadow-xl transition-all transform hover:-translate-y-1 card-hover">
+                    <!-- Link Header -->
+                    <div class="bg-gradient-to-r from-gray-50 to-gray-100 px-4 py-3 border-b border-gray-200">
+                        <div class="flex items-center justify-between">
+                            <div class="flex items-center space-x-2">
+                                <div class="w-8 h-8 bg-blue-100 rounded-lg flex items-center justify-center">
+                                    <i class="fas fa-link text-blue-600 text-sm"></i>
+                                </div>
+                                <h3 class="font-semibold text-gray-900 truncate" x-text="link.title || link.slug"></h3>
+                            </div>
+                            <span x-show="link.is_active" 
+                                  class="px-2 py-1 text-xs bg-green-100 text-green-700 rounded-full">
+                                Active
+                            </span>
+                            <span x-show="!link.is_active" 
+                                  class="px-2 py-1 text-xs bg-red-100 text-red-700 rounded-full">
+                                Inactive
+                            </span>
+                        </div>
+                    </div>
+                    
+                    <!-- Link Body -->
+                    <div class="p-4">
+                        <div class="mb-3">
+                            <p class="text-sm text-gray-600 mb-1">
+                                <i class="fas fa-globe text-gray-400 mr-1"></i>
+                                <span class="font-medium">Short URL:</span>
+                            </p>
+                            <div class="flex items-center justify-between bg-gray-50 rounded-lg p-2">
+                                <code class="text-xs text-blue-600 truncate" x-text="`${window.location.origin}/${link.slug}`"></code>
+                                <button @click="copyToClipboard(`${window.location.origin}/${link.slug}`)" 
+                                        class="text-gray-400 hover:text-blue-600 transition-colors ml-2">
+                                    <i class="fas fa-copy"></i>
+                                </button>
+                            </div>
+                        </div>
+                        
+                        <div class="mb-3">
+                            <p class="text-sm text-gray-600">
+                                <i class="fas fa-chart-line text-gray-400 mr-1"></i>
+                                <span class="font-medium" x-text="link.clicks"></span> clicks
+                            </p>
+                        </div>
+                        
+                        <div class="mb-3" x-show="link.description">
+                            <p class="text-xs text-gray-500 line-clamp-2" x-text="link.description"></p>
+                        </div>
+                        
+                        <!-- Progress Bar -->
+                        <div class="mt-3">
+                            <div class="bg-gray-200 rounded-full h-2">
+                                <div class="bg-blue-600 rounded-full h-2" 
+                                     :style="`width: ${maxClicks > 0 ? (link.clicks / maxClicks * 100) : 0}%`"></div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Link Footer -->
+                    <div class="bg-gray-50 px-4 py-3 flex items-center justify-between">
+                        <div class="flex space-x-2">
+                            <a :href="`/links/${link.id}/edit`" 
+                               class="text-blue-600 hover:text-blue-700 p-1">
+                                <i class="fas fa-edit"></i>
+                            </a>
+                            <button @click="deleteLink(link.id)" 
+                                    class="text-red-600 hover:text-red-700 p-1">
+                                <i class="fas fa-trash"></i>
+                            </button>
+                            <a :href="`/${link.slug}`" target="_blank" 
+                               class="text-green-600 hover:text-green-700 p-1">
+                                <i class="fas fa-external-link-alt"></i>
+                            </a>
+                        </div>
+                        <div class="text-xs text-gray-500">
+                            <i class="fas fa-calendar-alt mr-1"></i>
+                            <span x-text="formatDate(link.created_at)"></span>
+                        </div>
+                    </div>
+                </div>
+            </template>
+        </div>
+        
+        <!-- Empty State for Grid View -->
+        <div x-show="filteredLinks.length === 0" class="text-center py-12 bg-white rounded-xl shadow-lg">
+            <i class="fas fa-link text-6xl text-gray-300 mb-4"></i>
+            <h3 class="text-xl font-semibold text-gray-700 mb-2">No links found</h3>
+            <p class="text-gray-500 mb-4">
+                <span x-show="searchQuery || statusFilter !== 'all'">Try adjusting your search or filters</span>
+                <span x-show="!searchQuery && statusFilter === 'all'">Get started by creating your first link</span>
+            </p>
+            <a href="/links/create" class="inline-flex items-center bg-blue-600 text-white px-6 py-2 rounded-lg hover:bg-blue-700">
+                <i class="fas fa-plus mr-2"></i> Create Link
+            </a>
+        </div>
+    </div>
+
+    <!-- Table View -->
+    <div x-show="!loading && viewMode === 'table'" x-cloak>
+        <div class="bg-white rounded-xl shadow-lg overflow-hidden">
+            <div class="overflow-x-auto">
+                <table class="w-full">
+                    <thead class="bg-gradient-to-r from-gray-50 to-gray-100 border-b border-gray-200">
+                        <tr>
+                            <th class="px-6 py-4 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Link</th>
+                            <th class="px-6 py-4 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Original URL</th>
+                            <th class="px-6 py-4 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Clicks</th>
+                            <th class="px-6 py-4 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Status</th>
+                            <th class="px-6 py-4 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Created</th>
+                            <th class="px-6 py-4 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-gray-200">
+                        <template x-for="link in paginatedLinks" :key="link.id">
+                            <tr class="hover:bg-gray-50 transition-colors">
+                                <td class="px-6 py-4">
+                                    <div class="flex items-center space-x-2">
+                                        <i class="fas fa-link text-gray-400"></i>
+                                        <div>
+                                            <div class="text-sm font-medium text-gray-900" x-text="link.title || link.slug"></div>
+                                            <code class="text-xs text-gray-500" x-text="`/${link.slug}`"></code>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td class="px-6 py-4">
+                                    <div class="text-sm text-gray-600 truncate max-w-xs" x-text="link.original_url"></div>
+                                </td>
+                                <td class="px-6 py-4">
+                                    <div class="flex items-center space-x-2">
+                                        <span class="text-sm font-semibold text-gray-900" x-text="link.clicks"></span>
+                                        <span class="text-xs text-gray-500">clicks</span>
+                                    </div>
+                                </td>
+                                <td class="px-6 py-4">
+                                    <span x-show="link.is_active" 
+                                          class="px-2 py-1 text-xs bg-green-100 text-green-700 rounded-full">
+                                        Active
+                                    </span>
+                                    <span x-show="!link.is_active" 
+                                          class="px-2 py-1 text-xs bg-red-100 text-red-700 rounded-full">
+                                        Inactive
+                                    </span>
+                                </td>
+                                <td class="px-6 py-4 text-sm text-gray-500" x-text="formatDate(link.created_at)"></td>
+                                <td class="px-6 py-4">
+                                    <div class="flex items-center space-x-3">
+                                        <button @click="copyToClipboard(`${window.location.origin}/${link.slug}`)" 
+                                                class="text-gray-400 hover:text-blue-600 transition-colors" title="Copy URL">
+                                            <i class="fas fa-copy"></i>
+                                        </button>
+                                        <a :href="`/links/${link.id}/edit`" 
+                                           class="text-blue-600 hover:text-blue-700 transition-colors" title="Edit">
+                                            <i class="fas fa-edit"></i>
+                                        </a>
+                                        <button @click="deleteLink(link.id)" 
+                                                class="text-red-600 hover:text-red-700 transition-colors" title="Delete">
+                                            <i class="fas fa-trash"></i>
+                                        </button>
+                                        <a :href="`/${link.slug}`" target="_blank" 
+                                           class="text-green-600 hover:text-green-700 transition-colors" title="Visit">
+                                            <i class="fas fa-external-link-alt"></i>
+                                        </a>
+                                    </div>
+                                </td>
+                            </tr>
+                        </template>
+                    </tbody>
+                </table>
+            </div>
+            
+            <!-- Empty State for Table View -->
+            <div x-show="filteredLinks.length === 0" class="text-center py-12">
+                <i class="fas fa-link text-6xl text-gray-300 mb-4"></i>
+                <h3 class="text-xl font-semibold text-gray-700 mb-2">No links found</h3>
+                <p class="text-gray-500">Get started by creating your first link</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Pagination -->
+    <div x-show="filteredLinks.length > 0" class="flex items-center justify-between bg-white rounded-xl shadow-lg px-4 py-3">
+        <div class="flex-1 flex justify-between sm:hidden">
+            <button @click="prevPage" :disabled="currentPage === 1" 
+                    class="relative inline-flex items-center px-4 py-2 border border-gray-300 text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed">
+                Previous
+            </button>
+            <button @click="nextPage" :disabled="currentPage === totalPages" 
+                    class="relative inline-flex items-center px-4 py-2 border border-gray-300 text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed">
+                Next
+            </button>
+        </div>
+        <div class="hidden sm:flex-1 sm:flex sm:items-center sm:justify-between">
+            <div>
+                <p class="text-sm text-gray-700">
+                    Showing <span class="font-medium" x-text="startIndex + 1"></span> to 
+                    <span class="font-medium" x-text="Math.min(endIndex, filteredLinks.length)"></span> of 
+                    <span class="font-medium" x-text="filteredLinks.length"></span> results
+                </p>
+            </div>
+            <div>
+                <nav class="relative z-0 inline-flex rounded-md shadow-sm -space-x-px">
+                    <button @click="prevPage" :disabled="currentPage === 1"
+                            class="relative inline-flex items-center px-2 py-2 rounded-l-md border border-gray-300 bg-white text-sm font-medium text-gray-500 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed">
+                        <span class="sr-only">Previous</span>
+                        <i class="fas fa-chevron-left"></i>
+                    </button>
+                    <template x-for="page in visiblePages" :key="page">
+                        <button @click="goToPage(page)"
+                                :class="{'bg-blue-600 text-white': currentPage === page, 'bg-white text-gray-700 hover:bg-gray-50': currentPage !== page}"
+                                class="relative inline-flex items-center px-4 py-2 border border-gray-300 text-sm font-medium">
+                            <span x-text="page"></span>
+                        </button>
+                    </template>
+                    <button @click="nextPage" :disabled="currentPage === totalPages"
+                            class="relative inline-flex items-center px-2 py-2 rounded-r-md border border-gray-300 bg-white text-sm font-medium text-gray-500 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed">
+                        <span class="sr-only">Next</span>
+                        <i class="fas fa-chevron-right"></i>
+                    </button>
+                </nav>
+            </div>
+        </div>
+    </div>
 </div>
 
 <script>
-function deleteLink(linkId) {
-    if (confirm('Are you sure you want to delete this link?')) {
-        fetch(`/links/${linkId}/delete`, {
-            method: 'POST',
-        }).then(() => {
-            window.location.reload();
-        });
+function linksManager() {
+    return {
+        links: [],
+        filteredLinks: [],
+        searchQuery: '',
+        statusFilter: 'all',
+        sortBy: 'newest',
+        viewMode: 'grid',
+        currentPage: 1,
+        itemsPerPage: 12,
+        loading: true,
+        
+        get totalPages() {
+            return Math.ceil(this.filteredLinks.length / this.itemsPerPage);
+        },
+        
+        get paginatedLinks() {
+            const start = (this.currentPage - 1) * this.itemsPerPage;
+            const end = start + this.itemsPerPage;
+            return this.filteredLinks.slice(start, end);
+        },
+        
+        get startIndex() {
+            return (this.currentPage - 1) * this.itemsPerPage;
+        },
+        
+        get endIndex() {
+            return this.currentPage * this.itemsPerPage;
+        },
+        
+        get visiblePages() {
+            let pages = [];
+            let start = Math.max(1, this.currentPage - 2);
+            let end = Math.min(this.totalPages, start + 4);
+            
+            if (end - start < 4) {
+                start = Math.max(1, end - 4);
+            }
+            
+            for (let i = start; i <= end; i++) {
+                pages.push(i);
+            }
+            return pages;
+        },
+        
+        get maxClicks() {
+            if (this.filteredLinks.length === 0) return 1;
+            return Math.max(...this.filteredLinks.map(l => l.clicks));
+        },
+        
+        initLinks() {
+            // Load links data from server
+            this.links = {{ links|tojson }};
+            this.filterLinks();
+            this.loading = false;
+        },
+        
+        filterLinks() {
+            let filtered = [...this.links];
+            
+            // Apply search filter
+            if (this.searchQuery) {
+                const query = this.searchQuery.toLowerCase();
+                filtered = filtered.filter(link => 
+                    (link.title && link.title.toLowerCase().includes(query)) ||
+                    link.slug.toLowerCase().includes(query) ||
+                    link.original_url.toLowerCase().includes(query)
+                );
+            }
+            
+            // Apply status filter
+            if (this.statusFilter === 'active') {
+                filtered = filtered.filter(link => link.is_active);
+            } else if (this.statusFilter === 'inactive') {
+                filtered = filtered.filter(link => !link.is_active);
+            }
+            
+            this.filteredLinks = filtered;
+            this.sortLinks();
+            this.currentPage = 1;
+        },
+        
+        sortLinks() {
+            switch(this.sortBy) {
+                case 'newest':
+                    this.filteredLinks.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+                    break;
+                case 'oldest':
+                    this.filteredLinks.sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+                    break;
+                case 'most_clicks':
+                    this.filteredLinks.sort((a, b) => b.clicks - a.clicks);
+                    break;
+                case 'least_clicks':
+                    this.filteredLinks.sort((a, b) => a.clicks - b.clicks);
+                    break;
+                case 'title_asc':
+                    this.filteredLinks.sort((a, b) => (a.title || a.slug).localeCompare(b.title || b.slug));
+                    break;
+                case 'title_desc':
+                    this.filteredLinks.sort((a, b) => (b.title || b.slug).localeCompare(a.title || a.slug));
+                    break;
+            }
+        },
+        
+        prevPage() {
+            if (this.currentPage > 1) {
+                this.currentPage--;
+                this.scrollToTop();
+            }
+        },
+        
+        nextPage() {
+            if (this.currentPage < this.totalPages) {
+                this.currentPage++;
+                this.scrollToTop();
+            }
+        },
+        
+        goToPage(page) {
+            this.currentPage = page;
+            this.scrollToTop();
+        },
+        
+        scrollToTop() {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        },
+        
+        async deleteLink(linkId) {
+            if (confirm('Are you sure you want to delete this link? This action cannot be undone.')) {
+                try {
+                    const response = await fetch(`/links/${linkId}/delete`, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                        }
+                    });
+                    
+                    if (response.ok) {
+                        this.links = this.links.filter(link => link.id !== linkId);
+                        this.filterLinks();
+                        if (typeof showNotification === 'function') {
+                            showNotification('Link deleted successfully', 'success');
+                        } else {
+                            alert('Link deleted successfully');
+                        }
+                    } else {
+                        if (typeof showNotification === 'function') {
+                            showNotification('Failed to delete link', 'error');
+                        } else {
+                            alert('Failed to delete link');
+                        }
+                    }
+                } catch (error) {
+                    console.error('Error deleting link:', error);
+                    alert('An error occurred');
+                }
+            }
+        },
+        
+        copyToClipboard(text) {
+            navigator.clipboard.writeText(text);
+            if (typeof showNotification === 'function') {
+                showNotification('Copied to clipboard!', 'success');
+            } else {
+                alert('Copied to clipboard!');
+            }
+        },
+        
+        formatDate(dateString) {
+            const date = new Date(dateString);
+            const now = new Date();
+            const diffTime = Math.abs(now - date);
+            const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+            
+            if (diffDays === 0) {
+                return 'Today';
+            } else if (diffDays === 1) {
+                return 'Yesterday';
+            } else if (diffDays < 7) {
+                return `${diffDays} days ago`;
+            } else {
+                return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+            }
+        }
     }
 }
+
+// Initialize Alpine.js component
+document.addEventListener('alpine:init', () => {
+    Alpine.data('linksManager', linksManager);
+});
 </script>
+
+<style>
+[x-cloak] {
+    display: none;
+}
+
+.line-clamp-2 {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.card-hover {
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Custom scrollbar for tables */
+.overflow-x-auto::-webkit-scrollbar {
+    height: 8px;
+}
+
+.overflow-x-auto::-webkit-scrollbar-track {
+    background: #f1f1f1;
+    border-radius: 10px;
+}
+
+.overflow-x-auto::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 10px;
+}
+
+.overflow-x-auto::-webkit-scrollbar-thumb:hover {
+    background: #94a3b8;
+}
+
+/* Pagination button styles */
+button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+</style>
 {% endblock %}
